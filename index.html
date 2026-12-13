@@ -220,6 +220,13 @@ const ACTIONS = {
   2: { label: 'Palm circle', run(){
         fx.circle.on = !fx.circle.on;
         fx.circle.seeded = false; fx.circle.r = 0; fx.circle.anchorIdx = -1;
+        // the hand that just made the gesture owns the circle: it lives in that palm
+        if (fx.circle.on){
+          const live = gesture.live || [];
+          const own = live.filter(t => (t.count | 0) === 2).sort((a, b) => b.score - a.score)[0]
+                   || live.slice().sort((a, b) => (b.count | 0) - (a.count | 0))[0];
+          if (own) fx.circle.anchorIdx = own.idx;
+        }
         actionFlash(fx.circle.on ? 'PALM CIRCLE ON' : 'PALM CIRCLE OFF');
       } },
 };
@@ -236,6 +243,7 @@ function updateGesture(now){
   gesture.pulse = Math.max(0, gesture.pulse - dt / 500);
 
   const live = state.hands.filter(t => t.fresh);
+  gesture.live = live;
   gesture.perHand = live.map(t => t.count | 0);
   gesture.raw = gesture.perHand.reduce((a, b) => a + b, 0);
 
@@ -452,8 +460,6 @@ function updateFx(now, dt){
 
   const c = fx.circle;
   c.t = clamp01(c.t + (c.on ? dt / 320 : -dt / 240));
-  if (!c.on && c.t === 0){ c.r = 0; c.seeded = false; }
-
   if (!c.on && c.t === 0){ c.r = 0; c.seeded = false; c.vis = 0; c.anchorIdx = -1; }
 
   const live = state.hands.filter(t => t.fresh);
@@ -462,7 +468,14 @@ function updateFx(now, dt){
   // steal the anchor and drag the circle off the palm
   let anchor = live.find(t => t.idx === c.anchorIdx) || null;
   if (!anchor){
-    const cand = live.filter(isOpenPalm).sort((a, b) => b.count - a.count)[0];
+    // lost the owning hand: try another 2-finger hand, then an open palm, then whichever
+    // hand is nearest the circle, so the circle never sits orphaned in the middle
+    let cand = live.filter(t => (t.count | 0) === 2).sort((a, b) => b.score - a.score)[0]
+            || live.filter(isOpenPalm).sort((a, b) => b.count - a.count)[0];
+    if (!cand && c.seeded && live.length){
+      const d = t => { const p = palmCentre(t.pts); return Math.hypot(p.x - c.x, p.y - c.y); };
+      cand = live.slice().sort((a, b) => d(a) - d(b))[0];
+    }
     if (cand){ anchor = cand; c.anchorIdx = cand.idx; }
   }
   c.hasNow = !!anchor;
