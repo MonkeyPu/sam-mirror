@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>SAM — Smart Augmented Mirror</title>
+<style>
+  :root{
+    --ink:#69F2FF;         /* primary HUD colour — the light that shows through the glass */
+    --ink-soft:rgba(105,242,255,.35);
+    --hot:#FFFFFF;
+    --font: ui-rounded, -apple-system, "SF Pro Rounded", "Helvetica Neue", system-ui, sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{
+    margin:0;height:100%;background:#000;color:#fff;overflow:hidden;
+    font-family:var(--font);touch-action:none;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+  }
+  #stage{position:fixed;inset:0;background:#000;overflow:hidden}
+
+  /* the "reflection" — the camera stands in for the mirror surface */
+  #cam{
+    position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+    transform:scaleX(-1);
+    opacity:.5;filter:brightness(.62) contrast(1.06) saturate(.75);
+    transition:opacity .4s ease, filter .4s ease;
+  }
+  body.glass #cam{opacity:.05;filter:brightness(.45) contrast(1.3) saturate(0)}  /* one-way mirror sim */
+  #hud{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  /* clock — bright, thin, sits where a mirror would put it */
+  #clock{
+    position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:22px;
+    font-weight:200;line-height:.95;letter-spacing:.02em;
+    color:var(--hot);text-shadow:0 0 18px rgba(105,242,255,.55),0 0 44px rgba(105,242,255,.3);
+    opacity:.92;transition:opacity .3s;
+  }
+  #clock .t{font-size:clamp(38px,7vw,74px);font-variant-numeric:tabular-nums}
+  #clock .d{font-size:clamp(11px,1.5vw,15px);letter-spacing:.26em;text-transform:uppercase;opacity:.6;margin-top:6px}
+  body.noclock #clock{opacity:0}
+
+  #mark{
+    position:absolute;right:22px;top:calc(env(safe-area-inset-top) + 20px);
+    font-size:12px;letter-spacing:.42em;color:var(--ink);opacity:.55;
+    text-shadow:0 0 14px var(--ink-soft);
+  }
+
+  /* touch controls — big targets, made for fingers */
+  #controls{
+    position:absolute;left:0;right:0;bottom:0;
+    display:flex;gap:10px;justify-content:center;align-items:center;
+    padding:14px 16px calc(env(safe-area-inset-bottom) + 16px);
+    background:linear-gradient(to top,rgba(0,0,0,.55),rgba(0,0,0,0));
+    transition:opacity .35s ease, transform .35s ease;
+  }
+  body.hideui #controls{opacity:0;transform:translateY(14px);pointer-events:none}
+  button{
+    font-family:var(--font);font-size:12px;letter-spacing:.16em;text-transform:uppercase;
+    color:rgba(200,250,255,.72);background:rgba(10,26,30,.55);
+    border:1px solid rgba(105,242,255,.28);border-radius:16px;
+    padding:13px 17px;min-width:82px;min-height:46px;
+    backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+    transition:all .18s ease;-webkit-appearance:none;
+  }
+  button.on{
+    color:#031014;background:rgba(105,242,255,.85);border-color:rgba(105,242,255,1);
+    box-shadow:0 0 18px rgba(105,242,255,.5),0 0 46px rgba(105,242,255,.22);
+  }
+  button:active{transform:scale(.96)}
+
+  #stats{
+    position:absolute;left:22px;bottom:calc(env(safe-area-inset-bottom) + 78px);
+    font-size:11px;line-height:1.7;letter-spacing:.14em;text-transform:uppercase;
+    color:rgba(160,245,255,.6);white-space:pre;display:none;
+  }
+  body.stats #stats{display:block}
+
+  /* boot / error card */
+  #boot{
+    position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:14px;text-align:center;padding:32px;
+    background:#000;transition:opacity .5s ease;
+  }
+  #boot.gone{opacity:0;pointer-events:none}
+  #boot .logo{font-size:clamp(44px,10vw,88px);font-weight:200;letter-spacing:.3em;
+    color:var(--hot);text-shadow:0 0 30px rgba(105,242,255,.7);margin-right:-.3em}
+  #boot .sub{font-size:11px;letter-spacing:.36em;text-transform:uppercase;color:var(--ink);opacity:.55}
+  #boot .msg{font-size:13px;letter-spacing:.08em;color:rgba(255,255,255,.6);max-width:34em;line-height:1.7}
+  #boot .msg b{color:#FF8A7A;font-weight:500}
+</style>
+</head>
+<body class="glass">
+
+<div id="stage">
+  <video id="cam" playsinline autoplay muted></video>
+  <canvas id="hud"></canvas>
+
+  <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
+  <div id="mark">SAM</div>
+  <div id="stats"></div>
+
+  <div id="controls">
+    <button id="bSkeleton" class="on">Skeleton</button>
+    <button id="bGlass" class="on">Glass</button>
+    <button id="bClock" class="on">Clock</button>
+    <button id="bStats">Stats</button>
+  </div>
+
+  <div id="boot">
+    <div class="logo">SAM</div>
+    <div class="sub">Smart Augmented Mirror</div>
+    <div class="msg" id="bootMsg">starting camera…</div>
+  </div>
+</div>
+
+<script type="module">
+import { FilesetResolver, HandLandmarker }
+  from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const WASM_ROOT  = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+const MODEL_URL  = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
+const video   = document.getElementById('cam');
+const canvas  = document.getElementById('hud');
+const ctx     = canvas.getContext('2d');
+const bootEl  = document.getElementById('boot');
+const bootMsg = document.getElementById('bootMsg');
+const statsEl = document.getElementById('stats');
+const clockEl = document.getElementById('clock');
+
+/* ---------- state ---------- */
+const state = {
+  skeleton: true,
+  glass: true,
+  clock: true,
+  stats: false,
+  flipped: true,        // mirror image, always true for now
+  hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh}
+  ripples: [],
+  fps: 0, detectMs: 0, handsSeen: 0,
+};
+let landmarker = null;
+let lastVideoTime = -1;
+let smoothFps = 0, fpsMark = 0, fpsCount = 0;
+
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20],
+  [0,17]
+];
+const TIPS = [4,8,12,16,20];
+
+/* ---------- camera ---------- */
+async function startCamera(){
+  if (!window.isSecureContext){
+    bootMsg.innerHTML = 'The camera needs a <b>secure context</b>.<br>Open SAM over <b>https</b> (or localhost on the Mac) — a plain http LAN address will not get camera access on the iPad.';
+    return false;
+  }
+  if (!navigator.mediaDevices?.getUserMedia){
+    bootMsg.innerHTML = 'This browser has no <b>getUserMedia</b>. Try Safari on iOS 15+ or Chrome.';
+    return false;
+  }
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio:false,
+      video:{ facingMode:{ ideal:'user' }, width:{ ideal:1280 }, height:{ ideal:720 }, frameRate:{ ideal:30 } }
+    });
+    video.srcObject = stream;
+    await video.play().catch(()=>{});
+    if (!video.videoWidth) await new Promise(r => video.onloadedmetadata = r);
+    return true;
+  }catch(err){
+    bootMsg.innerHTML = 'Camera blocked: <b>' + (err?.name || 'error') + '</b><br>' +
+      (err?.name === 'NotAllowedError'
+        ? 'Allow camera for this site in Settings → Safari → Camera, then reload.'
+        : (err?.message || ''));
+    return false;
+  }
+}
+
+/* ---------- hand tracking ---------- */
+async function startTracker(){
+  try{
+    const fileset = await FilesetResolver.forVisionTasks(WASM_ROOT);
+    const opts = {
+      baseOptions:{ modelAssetPath: MODEL_URL, delegate:'GPU' },
+      runningMode:'VIDEO',
+      numHands:2,
+      minHandDetectionConfidence:0.5,
+      minHandPresenceConfidence:0.5,
+      minTrackingConfidence:0.5
+    };
+    try{
+      landmarker = await HandLandmarker.createFromOptions(fileset, opts);
+    }catch(e){                                   // older iPads: no WebGL2 delegate
+      console.warn('GPU delegate failed, falling back to CPU', e);
+      opts.baseOptions.delegate = 'CPU';
+      landmarker = await HandLandmarker.createFromOptions(fileset, opts);
+    }
+    return true;
+  }catch(err){
+    console.error(err);
+    bootMsg.innerHTML = 'Hand model failed to load: <b>' + (err?.message || err) + '</b>';
+    return false;
+  }
+}
+
+function updateHands(res, now){
+  const seen = res?.landmarks || [];
+  const handed = res?.handednesses || res?.handedness || [];
+  for (const t of state.hands) t.fresh = false;
+
+  seen.forEach((lm, i) => {
+    let track = state.hands.find(t => t.idx === i);
+    if (!track){
+      track = { idx:i, pts: lm.map(p => ({ x:p.x, y:p.y, z:p.z })), alpha:0, lastSeen:now, fresh:true };
+      state.hands.push(track);
+    }
+    track.fresh = true;
+    track.lastSeen = now;
+    const a = 0.42;                              // smoothing — kills landmark jitter, still snappy
+    for (let k = 0; k < lm.length; k++){
+      const p = track.pts[k], q = lm[k];
+      p.x += (q.x - p.x) * a;
+      p.y += (q.y - p.y) * a;
+      p.z += ((q.z ?? 0) - p.z) * a;
+    }
+    const cat = handed[i]?.[0];
+    track.score = cat?.score ?? 0;
+  });
+
+  for (let i = state.hands.length - 1; i >= 0; i--){
+    if (!state.hands[i].fresh && now - state.hands[i].lastSeen > 450) state.hands.splice(i, 1);
+  }
+  state.handsSeen = seen.length;
+}
+
+/* ---------- drawing ---------- */
+let S = { w:0, h:0, dpr:1 };
+
+function resize(){
+  S.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  S.w = window.innerWidth;
+  S.h = window.innerHeight;
+  canvas.width  = Math.round(S.w * S.dpr);
+  canvas.height = Math.round(S.h * S.dpr);
+  ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+}
+
+// normalised camera coords -> stage pixels, honouring object-fit:cover and the mirror flip
+function project(nx, ny){
+  const vw = video.videoWidth  || 1280;
+  const vh = video.videoHeight || 720;
+  const scale = Math.max(S.w / vw, S.h / vh);
+  const dw = vw * scale, dh = vh * scale;
+  const ox = (S.w - dw) / 2, oy = (S.h - dh) / 2;
+  const fx = state.flipped ? 1 - nx : nx;
+  return { x: ox + fx * dw, y: oy + ny * dh, scale };
+}
+
+function drawHand(track, now){
+  const age = now - track.lastSeen;
+  const target = track.fresh ? 1 : Math.max(0, 1 - age / 450);
+  track.alpha += (target - track.alpha) * 0.25;
+  if (track.alpha <= 0.01) return;
+
+  const pts = track.pts.map(p => project(p.x, p.y));
+  const unit = Math.max(1, Math.min(S.w, S.h) / 760);
+  ctx.save();
+  ctx.globalAlpha = track.alpha;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // bones
+  ctx.strokeStyle = 'rgba(105,242,255,.92)';
+  ctx.shadowColor = 'rgba(105,242,255,.9)';
+  ctx.shadowBlur = 22 * unit;
+  ctx.lineWidth = 3.4 * unit;
+  ctx.beginPath();
+  for (const [a,b] of HAND_CONNECTIONS){
+    ctx.moveTo(pts[a].x, pts[a].y);
+    ctx.lineTo(pts[b].x, pts[b].y);
+  }
+  ctx.stroke();
+
+  // joints
+  ctx.fillStyle = 'rgba(190,255,255,.95)';
+  ctx.shadowBlur = 14 * unit;
+  for (let i = 0; i < pts.length; i++){
+    if (TIPS.includes(i)) continue;
+    ctx.beginPath();
+    ctx.arc(pts[i].x, pts[i].y, 2.6 * unit, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // fingertips: white core + cyan halo
+  for (const i of TIPS){
+    const p = pts[i];
+    ctx.shadowColor = 'rgba(105,242,255,1)';
+    ctx.shadowBlur = 30 * unit;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 5.2 * unit, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(105,242,255,.85)';
+    ctx.lineWidth = 1.6 * unit;
+    ctx.shadowBlur = 22 * unit;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 12 * unit, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawRipples(now){
+  for (let i = state.ripples.length - 1; i >= 0; i--){
+    const r = state.ripples[i];
+    const t = (now - r.t) / 620;
+    if (t >= 1){ state.ripples.splice(i,1); continue; }
+    const ease = 1 - Math.pow(1 - t, 3);
+    ctx.save();
+    ctx.globalAlpha = (1 - t) * 0.9;
+    ctx.strokeStyle = 'rgba(105,242,255,1)';
+    ctx.shadowColor = 'rgba(105,242,255,.9)';
+    ctx.shadowBlur = 26;
+    ctx.lineWidth = 2.4 * (1 - t) + 0.6;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, 14 + ease * 78, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = (1 - t) * 0.5;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, 5 * (1 - t), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function draw(now){
+  ctx.clearRect(0, 0, S.w, S.h);
+  if (state.skeleton) for (const t of state.hands) drawHand(t, now);
+  drawRipples(now);
+
+  if (state.stats){
+    statsEl.textContent =
+      'fps ' + state.fps.toFixed(0) +
+      '\ndetect ' + state.detectMs.toFixed(1) + ' ms' +
+      '\nhands ' + state.handsSeen +
+      '\n' + S.w + '×' + S.h + ' @' + S.dpr.toFixed(1);
+  }
+}
+
+/* ---------- loop ---------- */
+function tick(now){
+  requestAnimationFrame(tick);
+
+  const dt = now - fpsMark;
+  if (dt > 500){ state.fps = fpsCount * 1000 / dt; fpsCount = 0; fpsMark = now; }
+  fpsCount++;
+
+  if (state.skeleton && landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime){
+    lastVideoTime = video.currentTime;
+    const t0 = performance.now();
+    try{
+      updateHands(landmarker.detectForVideo(video, now), now);
+    }catch(err){ console.warn('detect failed', err); }
+    state.detectMs = performance.now() - t0;
+  }
+  if (!state.skeleton && state.hands.length) state.hands.length = 0;
+
+  draw(now);
+}
+
+/* ---------- touch ---------- */
+function ripple(x, y){
+  state.ripples.push({ x, y, t: performance.now() });
+  if (state.ripples.length > 12) state.ripples.shift();
+}
+
+const stage = document.getElementById('stage');
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('#controls')) return;
+  ripple(e.clientX, e.clientY);
+}, { passive:true });
+
+/* ---------- controls ---------- */
+function setToggle(btn, key, fn){
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    state[key] = !state[key];
+    btn.classList.toggle('on', state[key]);
+    fn?.(state[key]);
+  });
+}
+setToggle(document.getElementById('bSkeleton'), 'skeleton');
+setToggle(document.getElementById('bGlass'), 'glass',
+  v => document.body.classList.toggle('glass', v));
+setToggle(document.getElementById('bClock'), 'clock',
+  v => document.body.classList.toggle('noclock', !v));
+document.getElementById('bStats').addEventListener('pointerdown', e => {
+  e.preventDefault();
+  state.stats = !state.stats;
+  document.body.classList.toggle('stats', state.stats);
+  document.getElementById('bStats').classList.toggle('on', state.stats);
+});
+
+// controls fade out of the way, come back on a touch near the bottom edge
+let hideTimer = 0;
+function wake(){
+  document.body.classList.remove('hideui');
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => document.body.classList.add('hideui'), 6000);
+}
+wake();
+window.addEventListener('pointerdown', wake, { passive:true });
+
+/* ---------- clock ---------- */
+function tickClock(){
+  const now = new Date();
+  const h = now.getHours() % 12 || 12;
+  const m = String(now.getMinutes()).padStart(2, '0');
+  clockEl.querySelector('.t').textContent = h + ':' + m;
+  clockEl.querySelector('.d').textContent = now.toLocaleDateString(undefined,
+    { weekday:'long', month:'short', day:'numeric' });
+}
+tickClock();
+setInterval(tickClock, 5000);
+
+/* ---------- boot ---------- */
+window.addEventListener('resize', resize, { passive:true });
+window.addEventListener('orientationchange', () => setTimeout(resize, 250));
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+resize();
+requestAnimationFrame(tick);
+
+(async () => {
+  bootMsg.textContent = 'starting camera…';
+  const camOk = await startCamera();
+  if (!camOk) return;
+  bootMsg.textContent = 'loading hand model…';
+  const ok = await startTracker();
+  if (!ok) return;
+  bootMsg.textContent = 'ready';
+  bootEl.classList.add('gone');
+  setTimeout(() => bootEl.remove(), 700);
+  wake();
+})();
+</script>
+</body>
+</html>
