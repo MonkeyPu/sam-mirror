@@ -81,7 +81,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v9</span></div>
+  <div id="mark">SAM<span id="ver">v10</span></div>
   <div id="stats"></div>
 
   <div id="boot">
@@ -324,10 +324,12 @@ function pinchTips(t){
 }
 
 // both fingertips have to be inside the element itself — there is no glass to touch,
-// so the element is the target and a pinch near it must not count
-function inBox(it, p){
-  return Math.abs(p.x - it.x) <= it.rw * it.s && Math.abs(p.y - it.y) <= it.rh * it.s;
+// so the element is the target and a pinch near it must not count. The sizing hand gets a
+// little slack around the box or the small SAM mark could never be sized.
+function inBox(it, p, pad = 0){
+  return Math.abs(p.x - it.x) <= it.rw * it.s + pad && Math.abs(p.y - it.y) <= it.rh * it.s + pad;
 }
+const SIZE_PAD = 24;      // px of slack around the item for the sizing hand
 
 function updateHud(now, dt){
   const live = state.hands.filter(t => t.fresh);
@@ -377,9 +379,10 @@ function updateHud(now, dt){
   actionFlash('HOLD · ' + hit.name + ' · OTHER HAND SIZES');
 }
 
-// the second hand sizes the held item: it pinches (anywhere on the stage) and its own
-// thumb↔index spread becomes the handle — spread to grow, close to shrink. It deliberately
-// does not release on a wide pinch, or scaling up would drop the handle mid-gesture.
+// the second hand sizes the held item, but only from on the item itself: both of its
+// fingertips have to be inside the item's box first. Then its own thumb↔index spread is the
+// handle — spread to grow, close to shrink. It deliberately does not release on a wide
+// pinch, or scaling up would drop the handle mid-gesture.
 function sizeHud(live, it, dt){
   const sz = hud.size;
   if (sz){
@@ -394,7 +397,9 @@ function sizeHud(live, it, dt){
     hud.size = null;                                        // hand gone, or opened right out
   }
   for (const t of live){
-    if (t.idx === hud.grab.idx) continue;                   // the holding hand never sizes
+    if (t.idx === hud.grab.idx) continue;                   // the holding hand only moves, never sizes
+    const p = pinchTips(t);
+    if (!inBox(it, p.a, SIZE_PAD) || !inBox(it, p.b, SIZE_PAD)) continue;   // and only from on the item
     if (pinchRatio(t) >= PINCH_ON) continue;                // start closed, then spread
     hud.size = { idx: t.idx, s0: it.s, r0: Math.max(0.18, pinchRatio(t)) };
     state.resizeHot = true;
@@ -406,9 +411,18 @@ function drawHudGrab(now){
   const g = hud.grab;
   if (!g) return;
   const it = g.item, sizing = !!hud.size;
+  // is the free hand already sitting on the item, ready to take the size?
+  let ready = false;
+  if (!sizing){
+    for (const t of state.hands){
+      if (!t.fresh || t.idx === g.idx) continue;
+      const p = pinchTips(t);
+      if (inBox(it, p.a, SIZE_PAD) && inBox(it, p.b, SIZE_PAD)){ ready = true; break; }
+    }
+  }
   const rad = Math.max(it.rw, it.rh) * it.s + 16;
   ctx.save();
-  ctx.strokeStyle = sizing ? 'rgba(255,255,255,.9)' : 'rgba(105,242,255,.8)';
+  ctx.strokeStyle = sizing ? 'rgba(255,255,255,.9)' : ready ? 'rgba(160,255,190,.85)' : 'rgba(105,242,255,.8)';
   ctx.lineWidth = sizing ? 2 : 1.5;
   ctx.setLineDash([7, 8]);
   ctx.lineDashOffset = -(now / 55) % 15;
@@ -427,7 +441,7 @@ function drawHudGrab(now){
   ctx.font = '500 10px ui-rounded, -apple-system, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
-  ctx.fillText(it.name + '  ×' + it.s.toFixed(2) + (sizing ? '  ·  SIZE' : ''), it.x, it.y - rad - 8);
+  ctx.fillText(it.name + '  ×' + it.s.toFixed(2) + (sizing ? '  ·  SIZE' : ready ? '  ·  SIZE READY' : ''), it.x, it.y - rad - 8);
   ctx.restore();
 }
 
@@ -486,15 +500,38 @@ async function startTracker(){
   }
 }
 
+// MediaPipe numbers its two hands by score, so the slots swap when hands cross or one
+// flickers out for a frame — a grab would jump to the other hand. Match every detection to
+// the nearest existing wrist instead, so a track keeps one physical hand for as long as it
+// stays in frame.
+const HAND_JUMP = 0.34;                       // normalized frame units a hand may move per frame
+
+function matchTracks(seen, tracks){
+  const pairs = [];
+  seen.forEach((lm, i) => { for (const t of tracks) pairs.push({ i, t, d: dist2(lm[0], t.pts[0]) }); });
+  pairs.sort((a, b) => a.d - b.d);
+  const matched = new Map(), taken = new Set();
+  for (const p of pairs){
+    if (p.d > HAND_JUMP) break;
+    if (matched.has(p.i) || taken.has(p.t.idx)) continue;
+    matched.set(p.i, p.t); taken.add(p.t.idx);
+  }
+  return matched;
+}
+
 function updateHands(res, now){
   const seen = res?.landmarks || [];
   const handed = res?.handednesses || res?.handedness || [];
   for (const t of state.hands) t.fresh = false;
 
+  const matched = matchTracks(seen, state.hands);
+  let nextKey = 1;
+  for (const t of state.hands) nextKey = Math.max(nextKey, t.idx + 1);
+
   seen.forEach((lm, i) => {
-    let track = state.hands.find(t => t.idx === i);
+    let track = matched.get(i);
     if (!track){
-      track = { idx:i, pts: lm.map(p => ({ x:p.x, y:p.y, z:p.z })), alpha:0, lastSeen:now, fresh:true };
+      track = { idx: nextKey++, pts: lm.map(p => ({ x:p.x, y:p.y, z:p.z })), alpha:0, lastSeen:now, fresh:true };
       state.hands.push(track);
     }
     track.fresh = true;
