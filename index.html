@@ -102,7 +102,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v6</span></div>
+  <div id="mark">SAM<span id="ver">v7</span></div>
   <div id="stats"></div>
 
   <div id="controls">
@@ -142,6 +142,7 @@ const state = {
   glass: true,
   clock: true,
   stats: false,
+  hud: true,            // pinch-to-move HUD objects (clock, name)
   flipped: true,        // mirror image, always true for now
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh}
   ripples: [],
@@ -256,11 +257,133 @@ function updateGesture(now){
     gesture.fired = false;
   }
 
+  // a HUD grab is its own mode: pinching something into place must never also fire an action
+  if (hud.grab){ gesture.dwell = 0; gesture.fired = true; return; }
+
   const act = ACTIONS[gesture.stable];
   if (!act){ gesture.dwell = 0; return; }
   if (gesture.fired){ gesture.dwell = GESTURE.dwellMs; return; }
   gesture.dwell = Math.min(GESTURE.dwellMs, gesture.dwell + dt);
   if (gesture.dwell >= GESTURE.dwellMs){ gesture.fired = true; act.run(); }
+}
+
+/* ---------- HUD objects — pinch to move, spread to resize ---------- */
+const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+const PINCH_ON = 0.42, PINCH_OFF = 0.62;      // pinchRatio thresholds, hysteresis between them
+
+// each item gets a real centre on the stage instead of a CSS corner, so a grab can move it
+const hud = {
+  grab: null, cand: null,
+  items: [
+    { el: clockEl, name: 'CLOCK' },
+    { el: document.getElementById('mark'), name: 'SAM' },
+  ],
+};
+
+function applyHud(it){
+  it.el.style.left = it.x.toFixed(1) + 'px';
+  it.el.style.top  = it.y.toFixed(1) + 'px';
+  it.el.style.transform = 'translate(-50%,-50%) scale(' + it.s.toFixed(3) + ')';
+}
+
+function measureHud(){
+  for (const it of hud.items){
+    const r = it.el.getBoundingClientRect();
+    it.rw = Math.max(20, r.width  / 2);
+    it.rh = Math.max(10, r.height / 2);
+    it.x = r.left + r.width  / 2;
+    it.y = r.top  + r.height / 2;
+    it.s = 1;
+    it.el.style.right = 'auto';
+    it.el.style.bottom = 'auto';
+    it.el.style.transformOrigin = '50% 50%';
+    applyHud(it);
+  }
+}
+
+function clampHud(){
+  for (const it of hud.items){
+    if (it.x == null) continue;
+    it.x = clamp(it.x, 34, S.w - 34);
+    it.y = clamp(it.y, 26, S.h - 26);
+    applyHud(it);
+  }
+}
+
+// where the pinch is, in stage pixels: midway between thumb tip and index tip
+function pinchPoint(t){
+  const a = project(t.pts[4].x, t.pts[4].y);
+  const b = project(t.pts[8].x, t.pts[8].y);
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+function updateHud(now, dt){
+  const live = state.hands.filter(t => t.fresh);
+
+  // an active grab owns its hand until the pinch opens again
+  const g = hud.grab;
+  if (g){
+    const hand = live.find(t => t.idx === g.idx);
+    const ratio = hand ? pinchRatio(hand) : 1;
+    if (!hand || ratio > PINCH_OFF){ hud.grab = null; hud.cand = null; }
+    else {
+      const it = g.item, p = pinchPoint(hand);
+      const k = Math.min(1, dt / 70);                       // follows the hand, no jump
+      it.x = clamp(it.x + (p.x + g.dx - it.x) * k, 34, S.w - 34);
+      it.y = clamp(it.y + (p.y + g.dy - it.y) * k, 26, S.h - 26);
+      const want = clamp(g.s0 * (ratio / g.r0), 0.35, 3.2); // spread = bigger, closed = smaller
+      it.s += (want - it.s) * Math.min(1, dt / 130);
+      applyHud(it);
+      return;
+    }
+  }
+
+  // start a grab: thumb and index closed, over a HUD item, held briefly so nothing strays
+  let pinch = null, hit = null;
+  for (const t of live){
+    const r = pinchRatio(t);
+    if (r >= PINCH_ON) continue;
+    const p = pinchPoint(t);
+    let best = null, bestD = Infinity;
+    for (const it of hud.items){
+      const rad = Math.max(it.rw, it.rh) * it.s + 70;       // generous: there is no glass to touch
+      const d = Math.hypot(p.x - it.x, p.y - it.y);
+      if (d < rad && d < bestD){ best = it; bestD = d; }
+    }
+    if (best){ pinch = { idx: t.idx, x: p.x, y: p.y, r }; hit = best; break; }
+  }
+  if (!hit){ hud.cand = null; return; }
+  if (!hud.cand || hud.cand.item !== hit || hud.cand.idx !== pinch.idx){
+    hud.cand = { item: hit, idx: pinch.idx, since: now };
+    return;
+  }
+  if (now - hud.cand.since < 130) return;
+  hud.grab = { idx: pinch.idx, item: hit, dx: hit.x - pinch.x, dy: hit.y - pinch.y,
+               r0: Math.max(0.18, pinch.r), s0: hit.s };
+  hud.cand = null;
+  actionFlash('PINCH · ' + hit.name);
+}
+
+function drawHudGrab(now){
+  const g = hud.grab;
+  if (!g) return;
+  const it = g.item;
+  const rad = Math.max(it.rw, it.rh) * it.s + 16;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(105,242,255,.8)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([7, 8]);
+  ctx.lineDashOffset = -(now / 55) % 15;
+  ctx.beginPath();
+  ctx.arc(it.x, it.y, rad, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(150,248,255,.85)';
+  ctx.font = '500 10px ui-rounded, -apple-system, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(it.name + '  ×' + it.s.toFixed(2), it.x, it.y - rad - 8);
+  ctx.restore();
 }
 
 /* ---------- camera ---------- */
@@ -360,6 +483,7 @@ function resize(){
   canvas.width  = Math.round(S.w * S.dpr);
   canvas.height = Math.round(S.h * S.dpr);
   ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+  clampHud();
 }
 
 // normalised camera coords -> stage pixels, honouring object-fit:cover and the mirror flip
@@ -734,12 +858,14 @@ function draw(now){
   const dt = lastDraw ? Math.min(now - lastDraw, 120) : 16;
   lastDraw = now;
   updateFx(now, dt);
+  updateHud(now, dt);
   drawQuad(now);
   if (state.skeleton) for (const t of state.hands) drawHand(t, now);
   if (state.dist) for (const t of state.hands) drawDistLine(t, now);
   drawCircle(now);
   drawRipples(now);
   drawGestureUI(now);
+  drawHudGrab(now);
 
   if (state.stats){
     statsEl.textContent =
@@ -758,7 +884,7 @@ function tick(now){
   if (dt > 500){ state.fps = fpsCount * 1000 / dt; fpsCount = 0; fpsMark = now; }
   fpsCount++;
 
-  if ((state.skeleton || state.dist) && landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime){
+  if ((state.skeleton || state.dist || state.hud) && landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime){
     lastVideoTime = video.currentTime;
     const t0 = performance.now();
     try{
@@ -831,6 +957,7 @@ window.addEventListener('resize', resize, { passive:true });
 window.addEventListener('orientationchange', () => setTimeout(resize, 250));
 document.addEventListener('gesturestart', e => e.preventDefault());
 
+measureHud();
 resize();
 requestAnimationFrame(tick);
 
