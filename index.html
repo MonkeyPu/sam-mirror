@@ -178,9 +178,38 @@ const gesture = {
   dwell: 0, fired: false, lastNow: 0, pulse: 0, toast: '', toastUntil: 0,
 };
 
-// key = total fingers up (1–10). Action 1 is a placeholder pulse — swap run() for the real one.
+/* nothing in fx draws until an action lets it in — the finger counter is the only way in */
+const fx = {
+  quad:   { on:false, t:0 },                        // t = 0…1 fade
+  circle: { on:false, t:0, x:.5, y:.5, r:0, seeded:false },
+};
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+const PALM_PTS = [0,1,5,9,13,17];
+
+function palmCentre(pts){
+  let x = 0, y = 0;
+  for (const i of PALM_PTS){ x += pts[i].x; y += pts[i].y; }
+  return { x: x / PALM_PTS.length, y: y / PALM_PTS.length };
+}
+
+// open palm turned toward the camera: fingers out and the palm spanning wide
+function isOpenPalm(t){
+  if ((t.count | 0) < 4) return false;
+  const span = dist2(t.pts[5], t.pts[17]) / (dist2(t.pts[0], t.pts[9]) || 1e-6);
+  return span > 0.78;
+}
+
+// key = total fingers up (1–10). Hold the count 2 s to fire; hold the same count again to undo.
 const ACTIONS = {
-  1: { label: 'One finger', run(){ actionFlash('1 FINGER'); } },
+  1: { label: 'Quadrilateral', run(){
+        fx.quad.on = !fx.quad.on;
+        actionFlash(fx.quad.on ? 'QUADRILATERAL ON' : 'QUADRILATERAL OFF');
+      } },
+  2: { label: 'Palm circle', run(){
+        fx.circle.on = !fx.circle.on;
+        fx.circle.seeded = false; fx.circle.r = 0;
+        actionFlash(fx.circle.on ? 'PALM CIRCLE ON' : 'PALM CIRCLE OFF');
+      } },
 };
 
 function actionFlash(msg, ms = 1700){
@@ -402,8 +431,49 @@ function drawRipples(now){
   }
 }
 
+let lastDraw = 0;
+
+/* per-frame upkeep for both effects: fade in/out, palm anchoring, pinch scaling */
+function updateFx(now, dt){
+  const q = fx.quad;
+  q.t = clamp01(q.t + (q.on ? dt / 260 : -dt / 220));
+
+  const c = fx.circle;
+  c.t = clamp01(c.t + (c.on ? dt / 320 : -dt / 240));
+  if (!c.on && c.t === 0){ c.r = 0; c.seeded = false; }
+
+  const live = state.hands.filter(t => t.fresh);
+  const anchor = live.filter(isOpenPalm).sort((a, b) => b.count - a.count)[0];
+
+  if (anchor){
+    // the circle lives in the palm of the open hand
+    const p = palmCentre(anchor.pts);
+    if (!c.seeded){ c.x = p.x; c.y = p.y; c.seeded = true; }
+    else { c.x += (p.x - c.x) * 0.3; c.y += (p.y - c.y) * 0.3; }
+
+    // the other hand pinches thumb ↔ index: closed = small, spread = big
+    const unit = Math.max(1, Math.min(S.w, S.h) / 760);
+    const rMin = 26 * unit, rMax = Math.min(S.w, S.h) * 0.34;
+    let pinch = -1;
+    for (const t of live){
+      if (t === anchor) continue;
+      const s = dist2(t.pts[0], t.pts[9]) || 1e-6;
+      const r = dist2(t.pts[4], t.pts[8]) / s;
+      if (pinch < 0 || r < pinch) pinch = r;
+    }
+    if (pinch >= 0){
+      const target = rMin + (rMax - rMin) * clamp01((pinch - 0.12) / 1.25);
+      c.r = c.r ? c.r + (target - c.r) * Math.min(1, dt / 90) : target;
+    }
+  } else {
+    c.seeded = false;                      // re-anchor to the palm when one is seen again
+  }
+  if (!c.r) c.r = 26 * Math.max(1, Math.min(S.w, S.h) / 760);
+}
+
 /* the quadrilateral: both thumbs + both index tips (one hand: its own thumb and index frame) */
 function drawQuad(now){
+  if (fx.quad.t <= 0.01) return;                     // only after the 1-finger countdown
   const live = state.hands.filter(t => t.fresh || now - t.lastSeen < 320);
   if (!live.length) return;
   const unit = Math.max(1, Math.min(S.w, S.h) / 760);
@@ -419,6 +489,7 @@ function drawQuad(now){
   const pts = corners.map(q => project(q.x, q.y));
 
   ctx.save();
+  ctx.globalAlpha = fx.quad.t;
   ctx.beginPath();
   ctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
@@ -438,6 +509,49 @@ function drawQuad(now){
     ctx.arc(p.x, p.y, 3 * unit, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
+}
+
+/* the palm circle: spawned by 2 fingers, sized by the other hand's pinch */
+function drawCircle(now){
+  const c = fx.circle;
+  if (c.t <= 0.01) return;
+  const p = project(c.x, c.y);
+  const unit = Math.max(1, Math.min(S.w, S.h) / 760);
+  const r = Math.max(4 * unit, c.r * c.t);
+  const rMin = 26 * unit, rMax = Math.min(S.w, S.h) * 0.34;
+  const pct = Math.round(clamp01((c.r - rMin) / (rMax - rMin)) * 100);
+
+  ctx.save();
+  ctx.globalAlpha = c.t;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(105,242,255,.10)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(150,255,255,.9)';
+  ctx.shadowColor = 'rgba(105,242,255,.95)';
+  ctx.shadowBlur = 24 * unit;
+  ctx.lineWidth = 1.8 * unit;
+  ctx.stroke();
+
+  ctx.shadowBlur = 14 * unit;
+  ctx.strokeStyle = 'rgba(105,242,255,.3)';
+  ctx.lineWidth = 1 * unit;
+  ctx.beginPath();
+  ctx.moveTo(p.x - r, p.y); ctx.lineTo(p.x + r, p.y);
+  ctx.stroke();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.shadowBlur = 18 * unit;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 2.6 * unit, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `300 ${Math.round(11 * unit)}px ui-rounded, -apple-system, system-ui, sans-serif`;
+  ctx.fillStyle = 'rgba(150,255,255,.85)';
+  ctx.fillText('CIRCLE ' + pct + '%', p.x, p.y + r + 16 * unit);
   ctx.restore();
 }
 
@@ -484,6 +598,13 @@ function drawGestureUI(now){
   ctx.fillText('FINGERS UP', cx, cy + r + 14 * unit);
   if (gesture.perHand.length)
     ctx.fillText(gesture.perHand.join(' · '), cx, cy + r + 30 * unit);
+  const live = [fx.quad.on ? 'quadrilateral' : '', fx.circle.on ? 'palm circle' : '']
+    .filter(Boolean).join(' · ');
+  if (live){
+    ctx.fillStyle = 'rgba(105,242,255,.75)';
+    ctx.shadowBlur = 14 * unit;
+    ctx.fillText(live.toUpperCase(), cx, cy + r + 46 * unit);
+  }
 
   if (act){
     const left = Math.max(0, (GESTURE.dwellMs - gesture.dwell) / 1000);
@@ -508,8 +629,12 @@ function drawGestureUI(now){
 function draw(now){
   ctx.clearRect(0, 0, S.w, S.h);
   updateGesture(now);
+  const dt = lastDraw ? Math.min(now - lastDraw, 120) : 16;
+  lastDraw = now;
+  updateFx(now, dt);
   drawQuad(now);
   if (state.skeleton) for (const t of state.hands) drawHand(t, now);
+  drawCircle(now);
   drawRipples(now);
   drawGestureUI(now);
 
