@@ -106,6 +106,7 @@
 
   <div id="controls">
     <button id="bSkeleton" class="on">Skeleton</button>
+    <button id="bDist" class="on">Dist</button>
     <button id="bGlass" class="on">Glass</button>
     <button id="bClock" class="on">Clock</button>
     <button id="bStats">Stats</button>
@@ -136,6 +137,7 @@ const clockEl = document.getElementById('clock');
 /* ---------- state ---------- */
 const state = {
   skeleton: true,
+  dist: true,           // thumb ↔ index distance line
   glass: true,
   clock: true,
   stats: false,
@@ -181,10 +183,20 @@ const gesture = {
 /* nothing in fx draws until an action lets it in — the finger counter is the only way in */
 const fx = {
   quad:   { on:false, t:0 },                        // t = 0…1 fade
-  circle: { on:false, t:0, x:.5, y:.5, r:0, seeded:false },
+  circle: { on:false, t:0, x:.5, y:.5, r:0, seeded:false,
+            vis:0, hasNow:false, anchorIdx:-1 },
 };
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 const PALM_PTS = [0,1,5,9,13,17];
+
+// thumb ↔ index spread, measured in units of the hand's own size. Both the distance
+// line and the circle radius read this same number, so they always agree.
+function pinchRatio(t){
+  const s = dist2(t.pts[0], t.pts[9]) || 1e-6;
+  return dist2(t.pts[4], t.pts[8]) / s;
+}
+const PINCH_MIN = 0.10, PINCH_MAX = 1.10;          // closed … fully spread
+const pinchPct = r => clamp01((r - PINCH_MIN) / (PINCH_MAX - PINCH_MIN));
 
 function palmCentre(pts){
   let x = 0, y = 0;
@@ -207,7 +219,7 @@ const ACTIONS = {
       } },
   2: { label: 'Palm circle', run(){
         fx.circle.on = !fx.circle.on;
-        fx.circle.seeded = false; fx.circle.r = 0;
+        fx.circle.seeded = false; fx.circle.r = 0; fx.circle.anchorIdx = -1;
         actionFlash(fx.circle.on ? 'PALM CIRCLE ON' : 'PALM CIRCLE OFF');
       } },
 };
@@ -442,31 +454,43 @@ function updateFx(now, dt){
   c.t = clamp01(c.t + (c.on ? dt / 320 : -dt / 240));
   if (!c.on && c.t === 0){ c.r = 0; c.seeded = false; }
 
+  if (!c.on && c.t === 0){ c.r = 0; c.seeded = false; c.vis = 0; c.anchorIdx = -1; }
+
   const live = state.hands.filter(t => t.fresh);
-  const anchor = live.filter(isOpenPalm).sort((a, b) => b.count - a.count)[0];
+
+  // stay locked to the hand that spawned the circle: a second hand pinching can never
+  // steal the anchor and drag the circle off the palm
+  let anchor = live.find(t => t.idx === c.anchorIdx) || null;
+  if (!anchor){
+    const cand = live.filter(isOpenPalm).sort((a, b) => b.count - a.count)[0];
+    if (cand){ anchor = cand; c.anchorIdx = cand.idx; }
+  }
+  c.hasNow = !!anchor;
+  c.vis = clamp01(c.vis + (c.hasNow ? dt / 160 : -dt / 240));
 
   if (anchor){
-    // the circle lives in the palm of the open hand
+    // the circle lives in the palm of the open hand and follows it as it moves
     const p = palmCentre(anchor.pts);
     if (!c.seeded){ c.x = p.x; c.y = p.y; c.seeded = true; }
-    else { c.x += (p.x - c.x) * 0.3; c.y += (p.y - c.y) * 0.3; }
+    else {
+      const k = Math.min(1, dt / 110);          // smooth follow, frame-rate independent
+      c.x += (p.x - c.x) * k;
+      c.y += (p.y - c.y) * k;
+    }
 
-    // the other hand pinches thumb ↔ index: closed = small, spread = big
+    // the other hand's thumb ↔ index spread sets the radius: pinch = small, stretch = big
     const unit = Math.max(1, Math.min(S.w, S.h) / 760);
     const rMin = 26 * unit, rMax = Math.min(S.w, S.h) * 0.34;
     let pinch = -1;
     for (const t of live){
       if (t === anchor) continue;
-      const s = dist2(t.pts[0], t.pts[9]) || 1e-6;
-      const r = dist2(t.pts[4], t.pts[8]) / s;
-      if (pinch < 0 || r < pinch) pinch = r;
+      const r = pinchRatio(t);
+      if (r > pinch) pinch = r;                 // widest pinch wins, so a curl can't shrink it
     }
     if (pinch >= 0){
-      const target = rMin + (rMax - rMin) * clamp01((pinch - 0.12) / 1.25);
-      c.r = c.r ? c.r + (target - c.r) * Math.min(1, dt / 90) : target;
+      const target = rMin + (rMax - rMin) * pinchPct(pinch);
+      c.r = c.r ? c.r + (target - c.r) * Math.min(1, dt / 100) : target;
     }
-  } else {
-    c.seeded = false;                      // re-anchor to the palm when one is seen again
   }
   if (!c.r) c.r = 26 * Math.max(1, Math.min(S.w, S.h) / 760);
 }
@@ -512,10 +536,50 @@ function drawQuad(now){
   ctx.restore();
 }
 
+/* thumb ↔ index gauge: the line whose length sizes the circle */
+function drawDistLine(track, now){
+  const alpha = track.fresh ? 1 : Math.max(0, 1 - (now - track.lastSeen) / 450);
+  if (alpha <= 0.01) return;
+  const a = project(track.pts[4].x, track.pts[4].y);
+  const b = project(track.pts[8].x, track.pts[8].y);
+  const unit = Math.max(1, Math.min(S.w, S.h) / 760);
+  const pct = Math.round(pinchPct(pinchRatio(track)) * 100);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,.9)';
+  ctx.shadowColor = 'rgba(105,242,255,.95)';
+  ctx.shadowBlur = 16 * unit;
+  ctx.lineWidth = 2 * unit;
+  ctx.setLineDash([7 * unit, 6 * unit]);
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // caps on thumb and index, so the measured pair is obvious
+  ctx.fillStyle = '#FFFFFF';
+  for (const p of [a, b]){
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3.4 * unit, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `400 ${Math.round(11 * unit)}px ui-rounded, -apple-system, system-ui, sans-serif`;
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  ctx.shadowBlur = 18 * unit;
+  ctx.fillText(pct + '%', (a.x + b.x) / 2, (a.y + b.y) / 2 - 13 * unit);
+  ctx.restore();
+}
+
 /* the palm circle: spawned by 2 fingers, sized by the other hand's pinch */
 function drawCircle(now){
   const c = fx.circle;
-  if (c.t <= 0.01) return;
+  if (!c.seeded || c.t <= 0.01 || c.vis <= 0.01) return;
   const p = project(c.x, c.y);
   const unit = Math.max(1, Math.min(S.w, S.h) / 760);
   const r = Math.max(4 * unit, c.r * c.t);
@@ -523,7 +587,7 @@ function drawCircle(now){
   const pct = Math.round(clamp01((c.r - rMin) / (rMax - rMin)) * 100);
 
   ctx.save();
-  ctx.globalAlpha = c.t;
+  ctx.globalAlpha = c.t * c.vis;
   ctx.beginPath();
   ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(105,242,255,.10)';
@@ -634,6 +698,7 @@ function draw(now){
   updateFx(now, dt);
   drawQuad(now);
   if (state.skeleton) for (const t of state.hands) drawHand(t, now);
+  if (state.dist) for (const t of state.hands) drawDistLine(t, now);
   drawCircle(now);
   drawRipples(now);
   drawGestureUI(now);
@@ -655,7 +720,7 @@ function tick(now){
   if (dt > 500){ state.fps = fpsCount * 1000 / dt; fpsCount = 0; fpsMark = now; }
   fpsCount++;
 
-  if (state.skeleton && landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime){
+  if ((state.skeleton || state.dist) && landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime){
     lastVideoTime = video.currentTime;
     const t0 = performance.now();
     try{
@@ -663,7 +728,6 @@ function tick(now){
     }catch(err){ console.warn('detect failed', err); }
     state.detectMs = performance.now() - t0;
   }
-  if (!state.skeleton && state.hands.length) state.hands.length = 0;
 
   draw(now);
 }
@@ -690,6 +754,7 @@ function setToggle(btn, key, fn){
   });
 }
 setToggle(document.getElementById('bSkeleton'), 'skeleton');
+setToggle(document.getElementById('bDist'), 'dist');
 setToggle(document.getElementById('bGlass'), 'glass',
   v => document.body.classList.toggle('glass', v));
 setToggle(document.getElementById('bClock'), 'clock',
