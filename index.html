@@ -49,6 +49,7 @@
     font-size:12px;letter-spacing:.42em;color:var(--ink);opacity:.55;
     text-shadow:0 0 14px var(--ink-soft);
   }
+  #mark #ver{margin-left:8px;letter-spacing:.12em;font-size:11px;opacity:.75}
 
   /* touch controls — big targets, made for fingers */
   #controls{
@@ -101,7 +102,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM</div>
+  <div id="mark">SAM<span id="ver">v6</span></div>
   <div id="stats"></div>
 
   <div id="controls">
@@ -526,11 +527,35 @@ function drawQuad(now){
   const pts = corners.map(q => project(q.x, q.y));
 
   ctx.save();
-  ctx.globalAlpha = fx.quad.t;
   ctx.beginPath();
   ctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
   ctx.closePath();
+
+  /* inside the quad: through the glass when the screen is black (the raw camera feed),
+     or a negative of whatever is behind it when the mirror is reflecting */
+  ctx.save();
+  ctx.clip();
+  if (video.readyState >= 2 && video.videoWidth){
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const sc = Math.max(S.w / vw, S.h / vh);
+    const dw = vw * sc, dh = vh * sc;
+    ctx.globalAlpha = fx.quad.t;
+    ctx.save();
+    ctx.translate(S.w, 0);
+    ctx.scale(-1, 1);                                  // same mirror flip as the video element
+    ctx.drawImage(video, (S.w - dw) / 2, (S.h - dh) / 2, dw, dh);
+    ctx.restore();
+    if (!state.glass){                                 // reflecting → invert what's behind
+      ctx.globalCompositeOperation = 'difference';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, S.w, S.h);
+    }
+  }
+  ctx.restore();
+
+  ctx.globalAlpha = fx.quad.t;
+  ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = 'rgba(105,242,255,.09)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(150,255,255,.8)';
