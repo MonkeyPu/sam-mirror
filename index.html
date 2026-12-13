@@ -51,28 +51,7 @@
   }
   #mark #ver{margin-left:8px;letter-spacing:.12em;font-size:11px;opacity:.75}
 
-  /* touch controls — big targets, made for fingers */
-  #controls{
-    position:absolute;left:0;right:0;bottom:0;
-    display:flex;gap:10px;justify-content:center;align-items:center;
-    padding:14px 16px calc(env(safe-area-inset-bottom) + 16px);
-    background:linear-gradient(to top,rgba(0,0,0,.55),rgba(0,0,0,0));
-    transition:opacity .35s ease, transform .35s ease;
-  }
-  body.hideui #controls{opacity:0;transform:translateY(14px);pointer-events:none}
-  button{
-    font-family:var(--font);font-size:12px;letter-spacing:.16em;text-transform:uppercase;
-    color:rgba(200,250,255,.72);background:rgba(10,26,30,.55);
-    border:1px solid rgba(105,242,255,.28);border-radius:16px;
-    padding:13px 17px;min-width:82px;min-height:46px;
-    backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
-    transition:all .18s ease;-webkit-appearance:none;
-  }
-  button.on{
-    color:#031014;background:rgba(105,242,255,.85);border-color:rgba(105,242,255,1);
-    box-shadow:0 0 18px rgba(105,242,255,.5),0 0 46px rgba(105,242,255,.22);
-  }
-  button:active{transform:scale(.96)}
+  /* no touch controls: SAM is driven entirely by hand — see ACTIONS */
 
   #stats{
     position:absolute;left:22px;bottom:calc(env(safe-area-inset-bottom) + 78px);
@@ -102,16 +81,8 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v7</span></div>
+  <div id="mark">SAM<span id="ver">v8</span></div>
   <div id="stats"></div>
-
-  <div id="controls">
-    <button id="bSkeleton" class="on">Skeleton</button>
-    <button id="bDist" class="on">Dist</button>
-    <button id="bGlass" class="on">Glass</button>
-    <button id="bClock" class="on">Clock</button>
-    <button id="bStats">Stats</button>
-  </div>
 
   <div id="boot">
     <div class="logo">SAM</div>
@@ -145,7 +116,7 @@ const state = {
   hud: true,            // pinch-to-move HUD objects (clock, name)
   flipped: true,        // mirror image, always true for now
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh}
-  ripples: [],
+  resizeHot: false,     // a live pinch-resize owns a hand: freeze the finger counter
   fps: 0, detectMs: 0, handsSeen: 0,
 };
 let landmarker = null;
@@ -186,7 +157,7 @@ const gesture = {
 const fx = {
   quad:   { on:false, t:0 },                        // t = 0…1 fade
   circle: { on:false, t:0, x:.5, y:.5, r:0, seeded:false,
-            vis:0, hasNow:false, anchorIdx:-1 },
+            vis:0, hasNow:false, anchorIdx:-1, resize:null },
 };
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 const PALM_PTS = [0,1,5,9,13,17];
@@ -222,6 +193,7 @@ const ACTIONS = {
   2: { label: 'Palm circle', run(){
         fx.circle.on = !fx.circle.on;
         fx.circle.seeded = false; fx.circle.r = 0; fx.circle.anchorIdx = -1;
+        fx.circle.resize = null;
         // the hand that just made the gesture owns the circle: it lives in that palm
         if (fx.circle.on){
           const live = gesture.live || [];
@@ -230,6 +202,36 @@ const ACTIONS = {
           if (own) fx.circle.anchorIdx = own.idx;
         }
         actionFlash(fx.circle.on ? 'PALM CIRCLE ON' : 'PALM CIRCLE OFF');
+      } },
+  /* 3–8 replace the old on-screen buttons: with no touchscreen, a held finger count is
+     the only hand on the controls */
+  3: { label: 'Skeleton', run(){
+        state.skeleton = !state.skeleton;
+        actionFlash(state.skeleton ? 'SKELETON ON' : 'SKELETON OFF');
+      } },
+  4: { label: 'Dist line', run(){
+        state.dist = !state.dist;
+        actionFlash(state.dist ? 'DIST ON' : 'DIST OFF');
+      } },
+  5: { label: 'Glass', run(){
+        state.glass = !state.glass;
+        document.body.classList.toggle('glass', state.glass);
+        actionFlash(state.glass ? 'GLASS ON' : 'MIRROR ON');
+      } },
+  6: { label: 'Clock', run(){
+        state.clock = !state.clock;
+        document.body.classList.toggle('noclock', !state.clock);
+        actionFlash(state.clock ? 'CLOCK ON' : 'CLOCK OFF');
+      } },
+  7: { label: 'Stats', run(){
+        state.stats = !state.stats;
+        document.body.classList.toggle('stats', state.stats);
+        actionFlash(state.stats ? 'STATS ON' : 'STATS OFF');
+      } },
+  8: { label: 'Pinch HUD', run(){
+        state.hud = !state.hud;
+        if (!state.hud){ hud.grab = null; hud.cand = null; }
+        actionFlash(state.hud ? 'PINCH HUD ON' : 'PINCH HUD OFF');
       } },
 };
 
@@ -257,8 +259,10 @@ function updateGesture(now){
     gesture.fired = false;
   }
 
-  // a HUD grab is its own mode: pinching something into place must never also fire an action
-  if (hud.grab){ gesture.dwell = 0; gesture.fired = true; return; }
+  // a live resize is its own mode: pinching an object must never also fire an action
+  if (hud.grab || state.resizeHot || fx.circle.resize){
+    gesture.dwell = 0; gesture.fired = true; return;
+  }
 
   const act = ACTIONS[gesture.stable];
   if (!act){ gesture.dwell = 0; return; }
@@ -310,11 +314,17 @@ function clampHud(){
   }
 }
 
-// where the pinch is, in stage pixels: midway between thumb tip and index tip
-function pinchPoint(t){
+// where the pinch is, in stage pixels: the two fingertips and their midpoint
+function pinchTips(t){
   const a = project(t.pts[4].x, t.pts[4].y);
   const b = project(t.pts[8].x, t.pts[8].y);
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  return { a, b, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+// both fingertips have to be inside the element itself — there is no glass to touch,
+// so the element is the target and a pinch near it must not count
+function inBox(it, p){
+  return Math.abs(p.x - it.x) <= it.rw * it.s && Math.abs(p.y - it.y) <= it.rh * it.s;
 }
 
 function updateHud(now, dt){
@@ -327,7 +337,8 @@ function updateHud(now, dt){
     const ratio = hand ? pinchRatio(hand) : 1;
     if (!hand || ratio > PINCH_OFF){ hud.grab = null; hud.cand = null; }
     else {
-      const it = g.item, p = pinchPoint(hand);
+      const it = g.item, p = pinchTips(hand);
+      state.resizeHot = true;                               // frozen counter while resizing
       const k = Math.min(1, dt / 70);                       // follows the hand, no jump
       it.x = clamp(it.x + (p.x + g.dx - it.x) * k, 34, S.w - 34);
       it.y = clamp(it.y + (p.y + g.dy - it.y) * k, 26, S.h - 26);
@@ -338,17 +349,18 @@ function updateHud(now, dt){
     }
   }
 
-  // start a grab: thumb and index closed, over a HUD item, held briefly so nothing strays
+  // start a grab: thumb and index closed, with BOTH fingertips inside the item's own box,
+  // held briefly so nothing strays
   let pinch = null, hit = null;
   for (const t of live){
     const r = pinchRatio(t);
     if (r >= PINCH_ON) continue;
-    const p = pinchPoint(t);
+    const p = pinchTips(t);
     let best = null, bestD = Infinity;
     for (const it of hud.items){
-      const rad = Math.max(it.rw, it.rh) * it.s + 70;       // generous: there is no glass to touch
+      if (!inBox(it, p.a) || !inBox(it, p.b)) continue;
       const d = Math.hypot(p.x - it.x, p.y - it.y);
-      if (d < rad && d < bestD){ best = it; bestD = d; }
+      if (d < bestD){ best = it; bestD = d; }
     }
     if (best){ pinch = { idx: t.idx, x: p.x, y: p.y, r }; hit = best; break; }
   }
@@ -552,30 +564,6 @@ function drawHand(track, now){
   ctx.restore();
 }
 
-function drawRipples(now){
-  for (let i = state.ripples.length - 1; i >= 0; i--){
-    const r = state.ripples[i];
-    const t = (now - r.t) / 620;
-    if (t >= 1){ state.ripples.splice(i,1); continue; }
-    const ease = 1 - Math.pow(1 - t, 3);
-    ctx.save();
-    ctx.globalAlpha = (1 - t) * 0.9;
-    ctx.strokeStyle = 'rgba(105,242,255,1)';
-    ctx.shadowColor = 'rgba(105,242,255,.9)';
-    ctx.shadowBlur = 26;
-    ctx.lineWidth = 2.4 * (1 - t) + 0.6;
-    ctx.beginPath();
-    ctx.arc(r.x, r.y, 14 + ease * 78, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.globalAlpha = (1 - t) * 0.5;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(r.x, r.y, 5 * (1 - t), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-}
-
 let lastDraw = 0;
 
 /* per-frame upkeep for both effects: fade in/out, palm anchoring, pinch scaling */
@@ -585,7 +573,7 @@ function updateFx(now, dt){
 
   const c = fx.circle;
   c.t = clamp01(c.t + (c.on ? dt / 320 : -dt / 240));
-  if (!c.on && c.t === 0){ c.r = 0; c.seeded = false; c.vis = 0; c.anchorIdx = -1; }
+  if (!c.on && c.t === 0){ c.r = 0; c.seeded = false; c.vis = 0; c.anchorIdx = -1; c.resize = null; }
 
   const live = state.hands.filter(t => t.fresh);
 
@@ -615,22 +603,42 @@ function updateFx(now, dt){
       c.x += (p.x - c.x) * k;
       c.y += (p.y - c.y) * k;
     }
+  }
 
-    // the other hand's thumb ↔ index spread sets the radius: pinch = small, stretch = big
-    const unit = Math.max(1, Math.min(S.w, S.h) / 760);
-    const rMin = 26 * unit, rMax = Math.min(S.w, S.h) * 0.34;
-    let pinch = -1;
-    for (const t of live){
-      if (t === anchor) continue;
-      const r = pinchRatio(t);
-      if (r > pinch) pinch = r;                 // widest pinch wins, so a curl can't shrink it
-    }
-    if (pinch >= 0){
-      const target = rMin + (rMax - rMin) * pinchPct(pinch);
-      c.r = c.r ? c.r + (target - c.r) * Math.min(1, dt / 100) : target;
+  /* the radius is set by pinching the circle itself: thumb and index must both be inside
+     it, then spreading the pinch grows it and closing shrinks it — the same rule the
+     clock and the mark follow, so no gesture ever has to leave the circle to resize it */
+  const unit = Math.max(1, Math.min(S.w, S.h) / 760);
+  const rMin = 26 * unit, rMax = Math.min(S.w, S.h) * 0.34;
+  if (!c.r) c.r = rMin;
+  const hitR = () => Math.max(c.r, 64 * unit);       // a tiny circle is still catchable
+  const inCircle = p => Math.hypot(p.x - c.x, p.y - c.y) <= hitR();
+
+  const rz = c.resize;
+  if (rz){
+    const hand = live.find(t => t.idx === rz.idx);
+    const p = hand ? pinchTips(hand) : null;
+    if (!hand || !inCircle({ x:p.x, y:p.y })){
+      c.resize = null;                              // hand gone, or pinched off the circle
+    } else {
+      const ratio = Math.max(0.06, pinchRatio(hand));
+      const want = clamp(rz.r0 * (ratio / rz.ratio0), rMin, rMax);
+      c.r += (want - c.r) * Math.min(1, dt / 110);
+      state.resizeHot = true;
     }
   }
-  if (!c.r) c.r = 26 * Math.max(1, Math.min(S.w, S.h) / 760);
+  if (!c.resize){
+    for (const t of live){
+      if (pinchRatio(t) >= PINCH_ON) continue;      // start closed, then stretch
+      const p = pinchTips(t);
+      if (!inCircle(p.a) || !inCircle(p.b)) continue;
+      // a pinch that is already grabbing a HUD object stays with that object
+      if (hud.items.some(it => inBox(it, p.a) && inBox(it, p.b))) continue;
+      c.resize = { idx: t.idx, r0: c.r, ratio0: Math.max(0.06, pinchRatio(t)) };
+      state.resizeHot = true;
+      break;
+    }
+  }
 }
 
 /* the quadrilateral: both thumbs + both index tips (one hand: its own thumb and index frame) */
@@ -857,13 +865,13 @@ function draw(now){
   updateGesture(now);
   const dt = lastDraw ? Math.min(now - lastDraw, 120) : 16;
   lastDraw = now;
+  state.resizeHot = false;                    // set again below if a pinch is on an object
   updateFx(now, dt);
-  updateHud(now, dt);
+  if (state.hud) updateHud(now, dt);
   drawQuad(now);
   if (state.skeleton) for (const t of state.hands) drawHand(t, now);
   if (state.dist) for (const t of state.hands) drawDistLine(t, now);
   drawCircle(now);
-  drawRipples(now);
   drawGestureUI(now);
   drawHudGrab(now);
 
@@ -896,49 +904,7 @@ function tick(now){
   draw(now);
 }
 
-/* ---------- touch ---------- */
-function ripple(x, y){
-  state.ripples.push({ x, y, t: performance.now() });
-  if (state.ripples.length > 12) state.ripples.shift();
-}
-
-const stage = document.getElementById('stage');
-stage.addEventListener('pointerdown', e => {
-  if (e.target.closest('#controls')) return;
-  ripple(e.clientX, e.clientY);
-}, { passive:true });
-
-/* ---------- controls ---------- */
-function setToggle(btn, key, fn){
-  btn.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    state[key] = !state[key];
-    btn.classList.toggle('on', state[key]);
-    fn?.(state[key]);
-  });
-}
-setToggle(document.getElementById('bSkeleton'), 'skeleton');
-setToggle(document.getElementById('bDist'), 'dist');
-setToggle(document.getElementById('bGlass'), 'glass',
-  v => document.body.classList.toggle('glass', v));
-setToggle(document.getElementById('bClock'), 'clock',
-  v => document.body.classList.toggle('noclock', !v));
-document.getElementById('bStats').addEventListener('pointerdown', e => {
-  e.preventDefault();
-  state.stats = !state.stats;
-  document.body.classList.toggle('stats', state.stats);
-  document.getElementById('bStats').classList.toggle('on', state.stats);
-});
-
-// controls fade out of the way, come back on a touch near the bottom edge
-let hideTimer = 0;
-function wake(){
-  document.body.classList.remove('hideui');
-  clearTimeout(hideTimer);
-  hideTimer = setTimeout(() => document.body.classList.add('hideui'), 6000);
-}
-wake();
-window.addEventListener('pointerdown', wake, { passive:true });
+/* ---------- no touch: every control is a hand gesture (see ACTIONS) ---------- */
 
 /* ---------- clock ---------- */
 function tickClock(){
@@ -971,7 +937,6 @@ requestAnimationFrame(tick);
   bootMsg.textContent = 'ready';
   bootEl.classList.add('gone');
   setTimeout(() => bootEl.remove(), 700);
-  wake();
 })();
 </script>
 </body>
