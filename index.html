@@ -114,7 +114,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v14</span></div>
+  <div id="mark">SAM<span id="ver">v15</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -311,14 +311,13 @@ function actionFlash(msg, ms = 1700){
   flash.pulse = 1;
 }
 
-/* ---------- HUD objects — pinch to press, hold the pinch to drag, other hand sizes ---------- */
+/* ---------- HUD objects — pinch to press, hold the pinch to drag, two hands pinch to size ---------- */
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 const PINCH_ON = 0.55;                         // closed past this = pinching (a press begins)
 const GRAB_OFF  = 0.80;                        // a press and a drag both end only when it opens out
 const HOLD_MS   = 520;                         // pinch held this long on an element starts dragging
 const PRESS_PAD = 7;                           // px of slack around an element's box
-const SIZE_RELEASE = 1.25;                     // the sizing hand stops when it opens right out
-const SIZE_GRACE = 160;                        // ms a sizing fingertip may slip off the item
+const SIZE_GRACE = 160;                        // ms a sizing pinch may slip before the job drops
 
 // each item gets a real centre on the stage instead of a CSS corner, so a grab can move it
 const hud = {
@@ -379,14 +378,7 @@ function pinchTips(t){
 function inBox(it, p, pad = 0){
   return Math.abs(p.x - it.x) <= it.rw * it.s + pad && Math.abs(p.y - it.y) <= it.rh * it.s + pad;
 }
-const SIZE_PAD = 24;      // px of slack around the item for the sizing hand
-
-// the sizing hand has to stay ON the item: both tips inside its box, and never a box smaller
-// than it was when the size job began (or shrinking would cut itself off)
-function inSizeZone(it, s0, p){
-  return Math.abs(p.x - it.x) <= Math.max(it.rw * it.s, it.rw * s0) + SIZE_PAD &&
-         Math.abs(p.y - it.y) <= Math.max(it.rh * it.s, it.rh * s0) + SIZE_PAD;
-}
+const SIZE_PAD = 24;      // px of slack around the item for the second pinching hand
 
 // every element a pinch can land on right now: the settings rows (panel open), the HUD
 // items, then the panel itself
@@ -425,12 +417,15 @@ function updateHud(now, dt){
     if (!hand || ratio > GRAB_OFF){ hud.grab = null; hud.size = null; hud.holds.delete(g.idx); }
     else {
       const it = g.item, p = pinchTips(hand);
-      sizeHud(live, it, dt);                                // the other hand owns the size
-      const k = Math.min(1, dt / 45);                       // follows the hand, no jump
+      sizeHud(live, it, dt, p);                             // a second pinch = two-hand size
+      const sz = hud.size;
+      // one hand drags the item; two hands carry it by the point between them
+      const k = Math.min(1, dt / (sz ? 60 : 45));           // follows the hands, no jump
       const um = uiMargins();
       const mx = it.marginX ?? um.mx, my = it.marginY ?? um.my;
-      it.x = clamp(it.x + (p.x + g.dx - it.x) * k, mx, Math.max(mx, S.w - mx));
-      it.y = clamp(it.y + (p.y + g.dy - it.y) * k, my, Math.max(my, S.h - my));
+      const tx = sz ? sz.tx : p.x + g.dx, ty = sz ? sz.ty : p.y + g.dy;
+      it.x = clamp(it.x + (tx - it.x) * k, mx, Math.max(mx, S.w - mx));
+      it.y = clamp(it.y + (ty - it.y) * k, my, Math.max(my, S.h - my));
       applyHud(it);
     }
   }
@@ -465,35 +460,42 @@ function updateHud(now, dt){
   }
 }
 
-// the second hand sizes the held item, but only while it is ON the item: both fingertips
-// inside the item's box, and the job drops the moment either one leaves it. Its own
-// thumb↔index spread is the handle — spread to grow, close to shrink. It does not release
-// on a wide pinch alone (scaling up would drop the handle), only when it comes off the item.
-function sizeHud(live, it, dt){
+// the second hand sizes the held item: pinch the item with it while the first hand still
+// holds it, then bring the two hands apart to grow the item and closer together to shrink
+// it. The distance between the two pinch points is the handle (relative to the distance at
+// engage), and the item rides the midpoint between the hands. Either hand lets go by
+// opening; the size then stays where it is.
+function sizeHud(live, it, dt, gp){
   if (it.scalable === false) return;         // the gear and the panel keep their size
-  const sz = hud.size;
+  const sz = hud.size, g = hud.grab;
   if (sz){
     const hand = live.find(t => t.idx === sz.idx);
-    const r = hand ? pinchRatio(hand) : Infinity;
-    const p = hand ? pinchTips(hand) : null;
-    const on = !!hand && r <= SIZE_RELEASE &&
-               inSizeZone(it, sz.s0, p.a) && inSizeZone(it, sz.s0, p.b);
+    const on = !!hand && pinchRatio(hand) <= GRAB_OFF;
     if (on){
       sz.out = 0;
-      const want = clamp(sz.s0 * (Math.max(0.06, r) / sz.r0), 0.35, 3.2);
+      const p = pinchTips(hand);
+      const d = Math.max(24, Math.hypot(p.x - gp.x, p.y - gp.y));
+      const want = clamp(sz.s0 * (d / sz.d0), 0.35, 3.2);
       it.s += (want - it.s) * Math.min(1, dt / 110);
+      sz.tx = (p.x + gp.x) / 2 + sz.ox;                     // the item rides between the hands
+      sz.ty = (p.y + gp.y) / 2 + sz.oy;
       return;
     }
     sz.out = (sz.out || 0) + dt;
     if (sz.out < SIZE_GRACE) return;                        // hold the size through a flicker
-    hud.size = null;                                        // gone, opened out, or off the item
+    hud.size = null;                                        // the second hand opened or left frame
   }
+  if (!g) return;
   for (const t of live){
-    if (t.idx === hud.grab.idx) continue;                   // the holding hand only moves, never sizes
+    if (t.idx === g.idx) continue;                          // the holding hand only moves
+    if (pinchRatio(t) >= PINCH_ON) continue;                // the second hand has to pinch the item too
     const p = pinchTips(t);
-    if (!inBox(it, p.a, SIZE_PAD) || !inBox(it, p.b, SIZE_PAD)) continue;   // and only from on the item
-    if (pinchRatio(t) >= PINCH_ON) continue;                // start closed, then spread
-    hud.size = { idx: t.idx, s0: it.s, r0: Math.max(0.18, pinchRatio(t)), out: 0 };
+    if (!inBox(it, p.a, SIZE_PAD) || !inBox(it, p.b, SIZE_PAD)) continue;   // and pinch it on the item
+    const d0 = Math.max(24, Math.hypot(p.x - gp.x, p.y - gp.y));
+    const mx = (p.x + gp.x) / 2, my = (p.y + gp.y) / 2;
+    hud.size = { idx: t.idx, s0: it.s, d0, ox: it.x - mx, oy: it.y - my,
+                 out: 0, tx: it.x, ty: it.y };
+    hud.holds.delete(t.idx);                                // that hand holds the size, not a press
     return;
   }
 }
@@ -502,11 +504,12 @@ function drawHudGrab(now){
   const g = hud.grab;
   if (!g) return;
   const it = g.item, sizing = !!hud.size;
-  // is the free hand already sitting on the item, ready to take the size?
+  // is the free hand already pinching the item, ready to take the size?
   let ready = false;
   if (!sizing && it.scalable !== false){
     for (const t of state.hands){
       if (!t.fresh || t.idx === g.idx) continue;
+      if (pinchRatio(t) >= PINCH_ON) continue;
       const p = pinchTips(t);
       if (inBox(it, p.a, SIZE_PAD) && inBox(it, p.b, SIZE_PAD)){ ready = true; break; }
     }
@@ -521,12 +524,22 @@ function drawHudGrab(now){
   ctx.arc(it.x, it.y, rad, 0, Math.PI * 2);
   ctx.stroke();
   ctx.setLineDash([]);
-  // a small arc marks the hand that owns the size
+  // a small arc marks the size job, plus a line between the two hands being pulled apart
   if (sizing){
     ctx.strokeStyle = 'rgba(105,242,255,.9)';
     ctx.beginPath();
     ctx.arc(it.x, it.y, rad + 7, -0.5 + (now / 900) % 6.28, 0.9 + (now / 900) % 6.28);
     ctx.stroke();
+    const gh = state.hands.find(t => t.fresh && t.idx === g.idx);
+    const sh = state.hands.find(t => t.fresh && t.idx === hud.size.idx);
+    if (gh && sh){
+      const a = pinchTips(gh), b = pinchTips(sh);
+      ctx.strokeStyle = 'rgba(105,242,255,.7)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([2, 7]);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.setLineDash([]);
+    }
   }
   ctx.fillStyle = 'rgba(150,248,255,.85)';
   ctx.font = '500 10px ui-rounded, -apple-system, system-ui, sans-serif';
