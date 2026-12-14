@@ -176,7 +176,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v29</span></div>
+  <div id="mark">SAM<span id="ver">v30</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -581,13 +581,13 @@ function applyHud(it){
   it.el.style.transform = 'translate(-50%,-50%) scale(' + it.s.toFixed(3) + ')';
 }
 
-// #stage is turned 90°, so getBoundingClientRect() answers in screen space; this maps a box
+// #stage is turned 90° anticlockwise, so getBoundingClientRect() answers in screen space; this maps a box
 // back into the stage's own layout coordinates
 function boxOf(el){
   const r = el.getBoundingClientRect();
   if (!S.rot) return { left:r.left, top:r.top, width:r.width, height:r.height };
-  const ww = window.innerWidth;           // design x runs down the screen, design y runs left
-  return { left:r.top, top:ww - r.right, width:r.height, height:r.width };
+  const wh = window.innerHeight;          // design x runs up the screen, design y runs right
+  return { left:wh - r.bottom, top:r.left, width:r.height, height:r.width };
 }
 
 function measureHud(){
@@ -958,8 +958,8 @@ function updateHands(res, now){
 /* The window is the whole browser: the camera feed cover-fills the stage, so the hands
    track across the entire window and project() maps them there. The buttons live inside a
    smaller area than that (UI_INSET), which is where every HUD element is clamped to. */
-// vertical mirror: the stage is turned 90° clockwise, so what was the design's left side is
-// the top of the screen (turn the screen itself upright to read it)
+// vertical mirror: the stage is turned 90° anticlockwise, so what was the design's right side is
+// the top of the screen and its top is the screen's left
 const MIRROR_ROTATE = true;
 const UI_INSET = 0.12;                   // fraction of the stage kept clear around the buttons
 const uiMargins = () => ({ mx: Math.max(34, S.w * UI_INSET), my: Math.max(26, S.h * UI_INSET) });
@@ -980,8 +980,8 @@ function layoutCamera(){
 
 function resize(){
   S.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  // the mirror is vertical: the stage keeps the design's own coordinates (its left side is the
-  // top of the screen) and is turned 90° clockwise to fill the window, so the design's width
+  // the mirror is vertical: the stage keeps the design's own coordinates (its right side is the
+  // top of the screen) and is turned 90° anticlockwise to fill the window, so the design's width
   // is the window's height and its height is the window's width. Layout, the camera box and
   // project() all stay in that design space.
   const ww = window.innerWidth, wh = window.innerHeight;
@@ -990,7 +990,7 @@ function resize(){
   S.h = S.rot ? ww : wh;
   stageEl.style.width  = S.w + 'px';
   stageEl.style.height = S.h + 'px';
-  stageEl.style.transform = S.rot ? 'translateX(' + ww + 'px) rotate(90deg)' : 'none';
+  stageEl.style.transform = S.rot ? 'translateY(' + wh + 'px) rotate(-90deg)' : 'none';
   document.documentElement.style.setProperty('--sw', S.w + 'px');
   document.documentElement.style.setProperty('--sh', S.h + 'px');
   canvas.width  = Math.round(S.w * S.dpr);
