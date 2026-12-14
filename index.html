@@ -26,11 +26,10 @@
     background:#000;overflow:hidden}
 
   /* the "reflection" — the camera stands in for the mirror surface */
-  /* the window: the camera feed fills the whole stage (cover) so the hands work anywhere
-     in the browser window; layoutCamera() keeps the video box and project() in agreement */
+  /* the camera feed is not part of the mirror: it stands upright on the screen and shows the
+     whole frame (contain, never cropped). layoutCamera() sets its size and its counter-turn. */
   #cam{
-    position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;
-    transform:scaleX(-1);
+    position:absolute;left:0;top:0;object-fit:fill;transform-origin:0 0;
     opacity:.5;filter:brightness(.62) contrast(1.06) saturate(.75);
     transition:opacity .4s ease, filter .4s ease;
   }
@@ -955,9 +954,9 @@ function updateHands(res, now){
 }
 
 /* ---------- drawing ---------- */
-/* The window is the whole browser: the camera feed cover-fills the stage, so the hands
-   track across the entire window and project() maps them there. The buttons live inside a
-   smaller area than that (UI_INSET), which is where every HUD element is clamped to. */
+/* The camera feed is not turned with the mirror: it stands upright on the screen, whole and
+   uncropped, and project() maps the hands back through the stage's 90° turn. The buttons live
+   inside a smaller area than the screen (UI_INSET), which is where every HUD element is clamped. */
 // vertical mirror: the stage is turned 90° anticlockwise, so what was the design's right side is
 // the top of the screen and its top is the screen's left
 const MIRROR_ROTATE = true;
@@ -968,22 +967,28 @@ let S = { w:0, h:0, dpr:1, rot:false, cam:{ x:0, y:0, w:0, h:0, scale:1 } };
 function layoutCamera(){
   const vw = video.videoWidth  || 1280;
   const vh = video.videoHeight || 720;
-  const scale = Math.max(S.w / vw, S.h / vh);      // cover: the feed fills the whole window
+  // the camera is not turned with the HUD: it stands upright in the screen and the whole frame
+  // is shown — contain, never cover, so nothing is cropped
+  const W = window.innerWidth, H = window.innerHeight;
+  const scale = Math.min(W / vw, H / vh);
   const dw = vw * scale, dh = vh * scale;
-  const x = (S.w - dw) / 2, y = (S.h - dh) / 2;
-  S.cam = { x, y, w: dw, h: dh, scale };
-  video.style.left   = x + 'px';
-  video.style.top    = y + 'px';
+  const sx = (W - dw) / 2, sy = (H - dh) / 2;        // its rect on the screen, centred
+  S.cam = { sx, sy, w: dw, h: dh, scale };
   video.style.width  = dw + 'px';
   video.style.height = dh + 'px';
+  // #stage is turned 90° anticlockwise, so the video is turned 90° back inside it
+  video.style.transform = S.rot
+    ? 'translate(' + (H - sy) + 'px,' + (sx + dw) + 'px) rotate(90deg) scaleX(-1)'
+    : 'translate(' + (sx + dw) + 'px,' + sy + 'px) scaleX(-1)';
 }
 
 function resize(){
   S.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   // the mirror is vertical: the stage keeps the design's own coordinates (its right side is the
   // top of the screen) and is turned 90° anticlockwise to fill the window, so the design's width
-  // is the window's height and its height is the window's width. Layout, the camera box and
-  // project() all stay in that design space.
+  // is the window's height and its height is the window's width. Layout and the HUD stay in that
+  // design space; the camera feed does not — layoutCamera() puts it upright in screen space and
+  // project() maps the hands back through the turn.
   const ww = window.innerWidth, wh = window.innerHeight;
   S.rot = MIRROR_ROTATE;
   S.w = S.rot ? wh : ww;
@@ -1002,11 +1007,16 @@ function resize(){
   if (sched.open) placeSched();                // the timetable stays under its button
 }
 
-// normalised camera coords -> stage pixels, through the window rect and the mirror flip
+// normalised camera coords -> stage pixels: onto the feed's rect on the screen (mirror-flipped),
+// then back through the stage's 90° turn
 function project(nx, ny){
   const c = S.cam;
   const fx = state.flipped ? 1 - nx : nx;
-  return { x: c.x + fx * c.w, y: c.y + ny * c.h, scale: c.scale };
+  const sx = c.sx + fx * c.w;
+  const sy = c.sy + ny  * c.h;
+  if (!S.rot) return { x: sx, y: sy, scale: c.scale };
+  const H = window.innerHeight;
+  return { x: H - sy, y: sx, scale: c.scale };
 }
 
 function drawHand(track, now){
