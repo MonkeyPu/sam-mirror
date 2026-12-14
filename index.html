@@ -81,7 +81,7 @@
     box-shadow:0 0 34px rgba(105,242,255,.16),inset 0 0 30px rgba(105,242,255,.05);
     -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
     display:none;
-    grid-template-columns:repeat(4, var(--opt));gap:14px;
+    grid-template-columns:repeat(5, var(--opt));gap:clamp(8px, 1.6vw, 14px);
   }
   #panel.open{display:grid}
   #panel .ph{font-size:9.5px;letter-spacing:.36em;color:var(--ink);opacity:.6;
@@ -127,7 +127,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v21</span></div>
+  <div id="mark">SAM<span id="ver">v22</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -176,6 +176,7 @@ const state = {
   dist: false,          // thumb ↔ index distance line
   glass: false,
   draw: false,          // pen mode: an index finger held out draws on the mirror
+  clicks: false,        // a small expanding circle marks every press
   stats: false,
   flipped: true,        // mirror image, always true for now
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh}
@@ -214,6 +215,7 @@ const flash = { msg: '', until: 0, pulse: 0, lastNow: 0 };
 /* nothing in fx draws until its button lets it in */
 const fx = {
   quad:   { on:false, t:0 },                        // t = 0…1 fade
+  clicks: [],                                        // press ripples: {x, y, t0}
 };
 /* the pen's ink: the strokes already on the mirror, the stroke each hand is drawing now,
    and a cap on how many points are kept */
@@ -256,6 +258,11 @@ const ROWS = [
       state.stats = !state.stats;
       document.body.classList.toggle('stats', state.stats);
       actionFlash(state.stats ? 'STATS ON' : 'STATS OFF');
+    } },
+  { name:'CLICK', label:'CLICK', get: () => state.clicks, run(){
+      state.clicks = !state.clicks;
+      if (!state.clicks) fx.clicks.length = 0;            // off: drop any ripple still fading
+      actionFlash(state.clicks ? 'CLICK ON' : 'CLICK OFF');
     } },
 ];
 
@@ -446,6 +453,11 @@ function targetAt(list, p){
 function firePress(item, hand, now){
   if (now - (item.lastPress ?? -1e9) < PRESS_COOL) return;
   item.lastPress = now;
+  if (state.clicks && hand){                             // CLICK on: mark the press with a circle
+    const p = pinchTips(hand);
+    fx.clicks.push({ x: p.x, y: p.y, t0: now });
+    if (fx.clicks.length > 12) fx.clicks.shift();
+  }
   if (item.press) item.press(hand);
 }
 
@@ -1005,6 +1017,34 @@ function drawInk(){
 }
 
 /* one-line confirmation that a toggle or a grab went through */
+// the CLICK ring: a small circle at the pinch point that grows a little and fades out
+function drawClicks(now){
+  if (!fx.clicks.length) return;
+  const unit = Math.max(1, Math.min(S.w, S.h) / 760);
+  for (let i = fx.clicks.length - 1; i >= 0; i--){
+    const c = fx.clicks[i];
+    const p = (now - c.t0) / 520;
+    if (p >= 1){ fx.clicks.splice(i, 1); continue; }
+    ctx.save();
+    ctx.globalAlpha = 1 - p;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.shadowColor = 'rgba(105,242,255,.95)';
+    ctx.shadowBlur = 16 * unit;
+    ctx.lineWidth = 2 * unit;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, (6 + 16 * p) * unit, 0, Math.PI * 2);
+    ctx.stroke();
+    if (p < 0.5){                                        // a small core dot at the start
+      ctx.globalAlpha = (1 - p * 2) * 0.9;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 3.2 * unit, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
 function drawToast(now){
   const dt = flash.lastNow ? Math.min(now - flash.lastNow, 120) : 16;
   flash.lastNow = now;
@@ -1031,6 +1071,7 @@ function draw(now){
   updateHud(now, dt);
   drawQuad(now);
   drawInk();
+  drawClicks(now);
   if (state.skeleton) for (const t of state.hands) drawHand(t, now);
   if (state.dist) for (const t of state.hands) drawDistLine(t, now);
   drawToast(now);
