@@ -85,18 +85,18 @@
   #sched.open{display:block}
   #sched .sh{display:flex;justify-content:space-between;align-items:baseline;
     font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--ink);opacity:.75;
-    padding-bottom:9px;margin-bottom:7px;border-bottom:1px solid rgba(105,242,255,.18)}
+    padding-bottom:9px;margin-bottom:7px;border-bottom:2px solid rgba(105,242,255,.55)}
   /* the day strip — Timeline's DayStrip in the mirror's blue on dark: hour gutter, one
      column of flush blocks as tall as they last, and the "now" bar riding with the clock */
   #sched .strip{display:grid;grid-template-columns:40px 1fr;
     height:clamp(240px, 36vh, 380px)}
-  #sched .hrs{position:relative;border-right:1px solid rgba(105,242,255,.18)}
+  #sched .hrs{position:relative;border-right:2px solid rgba(105,242,255,.55)}
   #sched .hrs span{position:absolute;right:6px;transform:translateY(-50%);
     font-size:9px;font-weight:500;letter-spacing:.06em;font-variant-numeric:tabular-nums;
     color:rgba(160,245,255,.55)}
   #sched .col{position:relative;display:flex;flex-direction:column;min-width:0}
   #sched .sb{display:flex;align-items:center;gap:8px;min-height:0;overflow:hidden;
-    padding:0 9px;border-top:1px solid rgba(105,242,255,.16);
+    padding:0 9px;border-top:2px solid rgba(105,242,255,.5);
     font-size:clamp(10px, 1.2vw, 13px)}
   #sched .sb:first-child{border-top:none}
   #sched .sb .sn{font-weight:600;white-space:nowrap}
@@ -109,14 +109,14 @@
     box-shadow:inset 0 0 18px rgba(105,242,255,.14)}
   #sched .sb.now .st{color:var(--ink)}
   #sched .nowbar{position:absolute;left:0;right:0;height:0;pointer-events:none}
-  #sched .nowbar i{position:absolute;left:0;right:0;top:-1px;height:1px;
-    background:rgba(190,248,255,.7);box-shadow:0 0 10px rgba(105,242,255,.85)}
+  #sched .nowbar i{position:absolute;left:0;right:0;top:-1px;height:2px;
+    background:#EAFEFF;box-shadow:0 0 14px rgba(105,242,255,1)}
   #sched .nowbar b{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);
     font-size:9px;font-weight:600;letter-spacing:.06em;font-variant-numeric:tabular-nums;
     padding:2px 8px;border-radius:999px;color:#fff;
     background:rgba(3,9,13,.86);border:1px solid rgba(105,242,255,.35);
     box-shadow:0 0 12px rgba(105,242,255,.35)}
-  #sched .sf{margin-top:10px;padding-top:9px;border-top:1px solid rgba(105,242,255,.18);
+  #sched .sf{margin-top:10px;padding-top:9px;border-top:2px solid rgba(105,242,255,.55);
     font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
     color:rgba(160,245,255,.72)}
 
@@ -173,7 +173,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v27</span></div>
+  <div id="mark">SAM<span id="ver">v28</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
