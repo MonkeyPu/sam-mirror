@@ -44,7 +44,6 @@
   }
   #clock .t{font-size:clamp(38px,7vw,74px);font-variant-numeric:tabular-nums}
   #clock .d{font-size:clamp(11px,1.5vw,15px);letter-spacing:.26em;text-transform:uppercase;opacity:.6;margin-top:6px}
-  body.noclock #clock{opacity:0}
 
   #mark{
     position:absolute;right:22px;top:calc(env(safe-area-inset-top) + 20px);
@@ -53,13 +52,24 @@
   }
   #mark #ver{margin-left:8px;letter-spacing:.12em;font-size:11px;opacity:.75}
 
-  /* settings: the gear (pinch to press) replaces the old finger counter */
-  #gear{
-    position:absolute;right:16px;top:calc(env(safe-area-inset-top) + 50px);
+  /* the round buttons in a row at the top right: draw, quad, gear — pinch to press.
+     12vw / 12vh is the UI_INSET area the HUD is clamped to, so the row sits just inside
+     it and never collapses onto the SAM mark above it */
+  #gear,#quadbtn,#drawbtn{
+    position:absolute;top:calc(12vh + 34px);
     width:44px;height:44px;display:grid;place-items:center;border-radius:50%;
     color:var(--ink);opacity:.62;filter:drop-shadow(0 0 10px rgba(105,242,255,.45));
+    transition:opacity .2s ease,background .2s ease,box-shadow .2s ease;
   }
-  #gear svg{width:25px;height:25px;display:block}
+  #gear{right:calc(12vw + 6px)}
+  #quadbtn{right:calc(12vw + 58px)}
+  #drawbtn{right:calc(12vw + 110px)}
+  #gear svg,#quadbtn svg,#drawbtn svg{width:25px;height:25px;display:block}
+  /* a switch button lights up while it is on */
+  #quadbtn.on,#drawbtn.on{
+    opacity:1;color:#fff;background:rgba(105,242,255,.18);
+    box-shadow:0 0 22px rgba(105,242,255,.4),inset 0 0 18px rgba(105,242,255,.16);
+  }
 
   #panel{
     position:absolute;z-index:3;padding:14px 14px 16px;border-radius:28px;
@@ -73,7 +83,7 @@
   #panel.open{display:grid}
   #panel .ph{font-size:9.5px;letter-spacing:.36em;color:var(--ink);opacity:.6;
     text-align:center;grid-column:1 / -1;margin-bottom:2px}
-  /* one circle per option: press it with a pinch, it lights when the switch is on */
+  /* one round row per option: press it with a pinch, it lights when the switch is on */
   #panel .opt{
     width:var(--opt);height:var(--opt);border-radius:50%;padding:8px;
     display:grid;place-items:center;text-align:center;line-height:1.3;
@@ -114,11 +124,22 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v16</span></div>
+  <div id="mark">SAM<span id="ver">v17</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
       <circle cx="12" cy="12" r="3"/>
+    </svg>
+  </div>
+  <div id="quadbtn" title="Quadrilateral">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8.5 20 5l-1 14-13-2z"/>
+    </svg>
+  </div>
+  <div id="drawbtn" title="Draw">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 20.5 5 16 16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/>
+      <path d="M14.5 6.5 17.5 9.5"/>
     </svg>
   </div>
   <div id="panel"><div class="ph">SETTINGS</div></div>
@@ -151,7 +172,7 @@ const state = {
   skeleton: true,
   dist: true,           // thumb ↔ index distance line
   glass: true,
-  clock: true,
+  draw: false,          // pen mode: an index finger held out draws on the mirror
   stats: false,
   flipped: true,        // mirror image, always true for now
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh}
@@ -187,17 +208,17 @@ function fingersUp(pts){
 
 const flash = { msg: '', until: 0, pulse: 0, lastNow: 0 };
 
-/* nothing in fx draws until a settings toggle lets it in */
+/* nothing in fx draws until its button lets it in */
 const fx = {
   quad:   { on:false, t:0 },                        // t = 0…1 fade
-  circle: { on:false, t:0, x:.5, y:.5, r:0, seeded:false,
-            vis:0, hasNow:false, anchorIdx:-1, resize:null },
 };
+/* the pen's ink: the strokes already on the mirror, the stroke each hand is drawing now,
+   and a cap on how many points are kept */
+const ink = { strokes: [], cur: new Map(), pts: 0, MAXPTS: 4000 };
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
-const PALM_PTS = [0,1,5,9,13,17];
 
-// thumb ↔ index spread, measured in units of the hand's own size. Both the distance
-// line and the circle radius read this same number, so they always agree.
+// thumb ↔ index spread, measured in units of the hand's own size — the DIST line and the
+// pinch that presses a button read this same number, so they always agree.
 function pinchRatio(t){
   const s = dist2(t.pts[0], t.pts[9]) || 1e-6;
   return dist2(t.pts[4], t.pts[8]) / s;
@@ -205,34 +226,10 @@ function pinchRatio(t){
 const PINCH_MIN = 0.10, PINCH_MAX = 1.10;          // closed … fully spread
 const pinchPct = r => clamp01((r - PINCH_MIN) / (PINCH_MAX - PINCH_MIN));
 
-function palmCentre(pts){
-  let x = 0, y = 0;
-  for (const i of PALM_PTS){ x += pts[i].x; y += pts[i].y; }
-  return { x: x / PALM_PTS.length, y: y / PALM_PTS.length };
-}
-
-// open palm turned toward the camera: fingers out and the palm spanning wide
-function isOpenPalm(t){
-  if ((t.count | 0) < 4) return false;
-  const span = dist2(t.pts[5], t.pts[17]) / (dist2(t.pts[0], t.pts[9]) || 1e-6);
-  return span > 0.78;
-}
-
 /* the settings panel: every switch that used to be a held finger count is now a press.
-   Pinch an element to press it; keep the pinch closed on it and it starts dragging. */
+   Pinch an element to press it; keep the pinch closed on it and it starts dragging.
+   QUAD and DRAW are their own buttons beside the gear, not rows in the panel. */
 const ROWS = [
-  { name:'QUAD', label:'QUAD', get: () => fx.quad.on, run(){
-      fx.quad.on = !fx.quad.on;
-      actionFlash(fx.quad.on ? 'QUADRILATERAL ON' : 'QUADRILATERAL OFF');
-    } },
-  { name:'CIRCLE', label:'CIRCLE', get: () => fx.circle.on, run(hand){
-      fx.circle.on = !fx.circle.on;
-      fx.circle.seeded = false; fx.circle.r = 0; fx.circle.anchorIdx = -1;
-      fx.circle.resize = null;
-      // the hand that pressed the row owns the circle: it lives in that palm
-      if (fx.circle.on && hand) fx.circle.anchorIdx = hand.idx;
-      actionFlash(fx.circle.on ? 'PALM CIRCLE ON' : 'PALM CIRCLE OFF');
-    } },
   { name:'SKELETON', label:'SKELETON', get: () => state.skeleton, run(){
       state.skeleton = !state.skeleton;
       actionFlash(state.skeleton ? 'SKELETON ON' : 'SKELETON OFF');
@@ -246,11 +243,6 @@ const ROWS = [
       document.body.classList.toggle('glass', state.glass);
       actionFlash(state.glass ? 'GLASS ON' : 'MIRROR ON');
     } },
-  { name:'CLOCK', label:'CLOCK', get: () => state.clock, run(){
-      state.clock = !state.clock;
-      document.body.classList.toggle('noclock', !state.clock);
-      actionFlash(state.clock ? 'CLOCK ON' : 'CLOCK OFF');
-    } },
   { name:'STATS', label:'STATS', get: () => state.stats, run(){
       state.stats = !state.stats;
       document.body.classList.toggle('stats', state.stats);
@@ -259,9 +251,25 @@ const ROWS = [
 ];
 
 const panelEl = document.getElementById('panel');
+const quadBtnEl = document.getElementById('quadbtn');
+const drawBtnEl = document.getElementById('drawbtn');
+
+// the two switches that live as their own buttons out on the mirror
+function toggleQuad(){
+  fx.quad.on = !fx.quad.on;
+  actionFlash(fx.quad.on ? 'QUADRILATERAL ON' : 'QUADRILATERAL OFF');
+  refreshRows();
+}
+function toggleDraw(){
+  state.draw = !state.draw;
+  if (!state.draw) ink.cur.clear();          // pen off: open strokes stay as they are
+  actionFlash(state.draw ? 'DRAW ON' : 'DRAW OFF');
+  refreshRows();
+}
+
 const panel = {
   el: panelEl, name: 'SETTINGS', x: 0, y: 0, s: 1, rw: 0, rh: 0, open: false, placed: false,
-  scalable: false, draggable: false, press: null, marginX: 34, marginY: 26,
+  scalable: false, draggable: true, press: null, marginX: 34, marginY: 26,
 };
 for (const r of ROWS){
   const el = document.createElement('div');
@@ -274,15 +282,30 @@ for (const r of ROWS){
 
 function refreshRows(){
   for (const r of ROWS) r.el.classList.toggle('on', !!r.get());
+  quadBtnEl.classList.toggle('on', !!fx.quad.on);
+  drawBtnEl.classList.toggle('on', !!state.draw);
 }
 
 function togglePanel(){
   panel.open = !panel.open;
   panelEl.classList.toggle('open', panel.open);
   if (!panel.open) return;
-  if (!panel.placed){ panel.x = S.w / 2; panel.y = S.h * 0.5; panel.s = 1; panel.placed = true; }
   refreshRows();
-  measurePanel();
+  placePanel();
+}
+
+// the popup hangs down and to the left from the gear: the gear icon is its top-right corner
+function placePanel(){
+  if (!panel.open) return;
+  panel.s = 1;
+  measurePanel();                              // so the panel's own half-size is known
+  const g = hud.items.find(it => it.name === 'SETTINGS');
+  if (!g || g.x == null) return;
+  panel.x = (g.x + g.rw * g.s) - panel.rw;              // right edges line up
+  panel.y = (g.y + g.rh * g.s + 12) + panel.rh;         // top edge just under the icon
+  panel.placed = true;
+  applyHud(panel);
+  measurePanel();                              // rows are re-measured at the new spot
 }
 
 // the panel's own box and one box per row, so a pinch can press a row
@@ -327,8 +350,10 @@ const hud = {
   items: [
     { el: clockEl, name: 'CLOCK' },
     { el: document.getElementById('mark'), name: 'SAM' },
-    { el: document.getElementById('gear'), name: 'SETTINGS', scalable: false, draggable: false,
+    { el: document.getElementById('gear'), name: 'SETTINGS', scalable: false,
       press(){ togglePanel(); } },
+    { el: quadBtnEl, name: 'QUAD', scalable: false, press(){ toggleQuad(); } },
+    { el: drawBtnEl, name: 'DRAW', scalable: false, press(){ toggleDraw(); } },
   ],
 };
 
@@ -436,6 +461,7 @@ function updateHud(now, dt){
       it.x = clamp(tx, mx, Math.max(mx, S.w - mx));
       it.y = clamp(ty, my, Math.max(my, S.h - my));
       applyHud(it);
+      if (panel.open && it.name === 'SETTINGS') placePanel();   // the popup rides the gear
     }
   }
 
@@ -709,7 +735,7 @@ function resize(){
   ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
   layoutCamera();
   clampHud();
-  measurePanel();
+  if (panel.open) placePanel();                // the popup stays on its gear
 }
 
 // normalised camera coords -> stage pixels, through the window rect and the mirror flip
@@ -776,77 +802,44 @@ function drawHand(track, now){
 
 let lastDraw = 0;
 
-/* per-frame upkeep for both effects: fade in/out, palm anchoring, pinch scaling */
+/* per-frame upkeep for the effects: the quad fade, and the pen strokes */
 function updateFx(now, dt){
   const q = fx.quad;
   q.t = clamp01(q.t + (q.on ? dt / 260 : -dt / 220));
+  updateInk();
+}
 
-  const c = fx.circle;
-  c.t = clamp01(c.t + (c.on ? dt / 320 : -dt / 240));
-  if (!c.on && c.t === 0){ c.r = 0; c.seeded = false; c.vis = 0; c.anchorIdx = -1; c.resize = null; }
-
+/* the pen: with DRAW on, any hand whose INDEX finger is out draws, and the index tip is
+   the pen. Put the index down (or pinch) and the stroke ends; lift it again and a new one
+   starts. Either hand can be a pen, each with its own stroke. */
+function updateInk(){
   const live = state.hands.filter(t => t.fresh);
-
-  // stay locked to the hand that spawned the circle: a second hand pinching can never
-  // steal the anchor and drag the circle off the palm
-  let anchor = live.find(t => t.idx === c.anchorIdx) || null;
-  if (!anchor){
-    // lost the owning hand: try another 2-finger hand, then an open palm, then whichever
-    // hand is nearest the circle, so the circle never sits orphaned in the middle
-    let cand = live.filter(t => (t.count | 0) === 2).sort((a, b) => b.score - a.score)[0]
-            || live.filter(isOpenPalm).sort((a, b) => b.count - a.count)[0];
-    if (!cand && c.seeded && live.length){
-      const d = t => { const p = palmCentre(t.pts); return Math.hypot(p.x - c.x, p.y - c.y); };
-      cand = live.slice().sort((a, b) => d(a) - d(b))[0];
+  if (!state.draw){ ink.cur.clear(); return; }         // pen off: what is drawn stays drawn
+  for (const idx of [...ink.cur.keys()])               // a hand that left frame drops its pen
+    if (!live.some(t => t.idx === idx)) ink.cur.delete(idx);
+  for (const t of live){
+    if (!t.fingers?.[1]){ ink.cur.delete(t.idx); continue; }    // index not out: no ink
+    const tip = project(t.pts[8].x, t.pts[8].y);
+    let s = ink.cur.get(t.idx);
+    if (s){
+      const moved = Math.hypot(tip.x - s.x, tip.y - s.y);
+      if (moved > 180){ s = null; ink.cur.delete(t.idx); }      // hand jumped: a new stroke
+      else if (moved < 1.5) continue;                          // barely moved: skip the point
     }
-    if (cand){ anchor = cand; c.anchorIdx = cand.idx; }
+    if (!s){
+      s = { pts: [], x: tip.x, y: tip.y };
+      ink.strokes.push(s);
+      ink.cur.set(t.idx, s);
+    }
+    s.pts.push({ x: tip.x, y: tip.y });
+    s.x = tip.x; s.y = tip.y;
+    ink.pts++;
   }
-  c.hasNow = !!anchor;
-  c.vis = clamp01(c.vis + (c.hasNow ? dt / 160 : -dt / 240));
-
-  if (anchor){
-    // the circle lives in the palm of the open hand and follows it as it moves
-    const p = palmCentre(anchor.pts);
-    if (!c.seeded){ c.x = p.x; c.y = p.y; c.seeded = true; }
-    else {
-      const k = Math.min(1, dt / 110);          // smooth follow, frame-rate independent
-      c.x += (p.x - c.x) * k;
-      c.y += (p.y - c.y) * k;
-    }
-  }
-
-  /* the radius is set by pinching the circle itself: thumb and index must both be inside
-     it, then spreading the pinch grows it and closing shrinks it — the same rule the
-     clock and the mark follow, so no gesture ever has to leave the circle to resize it */
-  const unit = Math.max(1, Math.min(S.w, S.h) / 760);
-  const rMin = 26 * unit, rMax = Math.min(S.w, S.h) * 0.34;
-  if (!c.r) c.r = rMin;
-  const hitR = () => Math.max(c.r, 64 * unit);       // a tiny circle is still catchable
-  const inCircle = p => Math.hypot(p.x - c.x, p.y - c.y) <= hitR();
-
-  const rz = c.resize;
-  if (rz){
-    const hand = live.find(t => t.idx === rz.idx);
-    const p = hand ? pinchTips(hand) : null;
-    if (!hand || !inCircle({ x:p.x, y:p.y })){
-      c.resize = null;                              // hand gone, or pinched off the circle
-    } else {
-      const ratio = Math.max(0.06, pinchRatio(hand));
-      const want = clamp(rz.r0 * (ratio / rz.ratio0), rMin, rMax);
-      c.r += (want - c.r) * Math.min(1, dt / 110);
-    }
-  }
-  if (!c.resize){
-    for (const t of live){
-      if (pinchRatio(t) >= PINCH_ON) continue;      // start closed, then stretch
-      const p = pinchTips(t);
-      if (!inCircle(p.a) || !inCircle(p.b)) continue;
-      // a pinch that is pressing or dragging an element stays with that element
-      if (hud.holds.has(t.idx)) continue;
-      if (hud.size && hud.size.idx === t.idx) continue;   // that hand is sizing a held item
-      c.resize = { idx: t.idx, r0: c.r, ratio0: Math.max(0.06, pinchRatio(t)) };
-      break;
-    }
+  // keep the ink bounded: the oldest strokes go once the mirror holds too many points
+  while (ink.pts > ink.MAXPTS && ink.strokes.length > 1){
+    const old = ink.strokes.shift();
+    ink.pts -= old.pts.length;
+    for (const [k, v] of ink.cur) if (v === old) ink.cur.delete(k);
   }
 }
 
@@ -913,7 +906,7 @@ function drawQuad(now){
   ctx.restore();
 }
 
-/* thumb ↔ index gauge: the line whose length sizes the circle */
+/* thumb ↔ index gauge: the line the pinch reads */
 function drawDistLine(track, now){
   const alpha = track.fresh ? 1 : Math.max(0, 1 - (now - track.lastSeen) / 450);
   if (alpha <= 0.01) return;
@@ -953,46 +946,48 @@ function drawDistLine(track, now){
   ctx.restore();
 }
 
-/* the palm circle: spawned by 2 fingers, sized by the other hand's pinch */
-function drawCircle(now){
-  const c = fx.circle;
-  if (!c.seeded || c.t <= 0.01 || c.vis <= 0.01) return;
-  const p = project(c.x, c.y);
+/* the ink on the mirror: every banked pen stroke, plus a ring on each index fingertip
+   that is the pen right now */
+function drawInk(){
   const unit = Math.max(1, Math.min(S.w, S.h) / 760);
-  const r = Math.max(4 * unit, c.r * c.t);
-  const rMin = 26 * unit, rMax = Math.min(S.w, S.h) * 0.34;
-  const pct = Math.round(clamp01((c.r - rMin) / (rMax - rMin)) * 100);
-
   ctx.save();
-  ctx.globalAlpha = c.t * c.vis;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(105,242,255,.10)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(150,255,255,.9)';
-  ctx.shadowColor = 'rgba(105,242,255,.95)';
-  ctx.shadowBlur = 24 * unit;
-  ctx.lineWidth = 1.8 * unit;
-  ctx.stroke();
-
-  ctx.shadowBlur = 14 * unit;
-  ctx.strokeStyle = 'rgba(105,242,255,.3)';
-  ctx.lineWidth = 1 * unit;
-  ctx.beginPath();
-  ctx.moveTo(p.x - r, p.y); ctx.lineTo(p.x + r, p.y);
-  ctx.stroke();
-
-  ctx.fillStyle = '#FFFFFF';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,.94)';
+  ctx.fillStyle = 'rgba(255,255,255,.94)';
+  ctx.shadowColor = 'rgba(105,242,255,.9)';
   ctx.shadowBlur = 18 * unit;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, 2.6 * unit, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `300 ${Math.round(11 * unit)}px ui-rounded, -apple-system, system-ui, sans-serif`;
-  ctx.fillStyle = 'rgba(150,255,255,.85)';
-  ctx.fillText('CIRCLE ' + pct + '%', p.x, p.y + r + 16 * unit);
+  ctx.lineWidth = 4.2 * unit;
+  for (const s of ink.strokes){
+    const p = s.pts;
+    if (p.length === 1){                              // a tap: one drop of ink
+      ctx.beginPath();
+      ctx.arc(p[0].x, p[0].y, 2.4 * unit, 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
+    ctx.beginPath();
+    ctx.moveTo(p[0].x, p[0].y);
+    for (let i = 1; i < p.length - 1; i++){           // midpoint curves keep the line smooth
+      const mx = (p[i].x + p[i + 1].x) / 2, my = (p[i].y + p[i + 1].y) / 2;
+      ctx.quadraticCurveTo(p[i].x, p[i].y, mx, my);
+    }
+    ctx.lineTo(p[p.length - 1].x, p[p.length - 1].y);
+    ctx.stroke();
+  }
+  if (state.draw){                                    // the pen tip, on every index held out
+    for (const t of state.hands){
+      if (!t.fresh || !t.fingers?.[1]) continue;
+      const p = project(t.pts[8].x, t.pts[8].y);
+      ctx.strokeStyle = 'rgba(255,255,255,.9)';
+      ctx.shadowColor = 'rgba(105,242,255,1)';
+      ctx.shadowBlur = 20 * unit;
+      ctx.lineWidth = 1.6 * unit;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 7 * unit, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 
@@ -1022,9 +1017,9 @@ function draw(now){
   updateFx(now, dt);
   updateHud(now, dt);
   drawQuad(now);
+  drawInk();
   if (state.skeleton) for (const t of state.hands) drawHand(t, now);
   if (state.dist) for (const t of state.hands) drawDistLine(t, now);
-  drawCircle(now);
   drawToast(now);
   drawHudGrab(now);
 
