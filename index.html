@@ -86,18 +86,36 @@
   #sched .sh{display:flex;justify-content:space-between;align-items:baseline;
     font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--ink);opacity:.75;
     padding-bottom:9px;margin-bottom:7px;border-bottom:1px solid rgba(105,242,255,.18)}
-  #sched .sr{display:flex;align-items:baseline;gap:12px;padding:5px 8px;border-radius:12px;
-    font-size:clamp(11px, 1.35vw, 15px)}
-  #sched .sr .st{font-size:.8em;letter-spacing:.06em;color:rgba(160,245,255,.55);
-    font-variant-numeric:tabular-nums;min-width:5.6em}
-  #sched .sr .sn{flex:1}
-  #sched .sr.rest{opacity:.42}
-  #sched .sr.past{opacity:.28}
-  #sched .sr.now{opacity:1;background:rgba(105,242,255,.16);color:#fff;
+  /* the day strip — Timeline's DayStrip in the mirror's blue on dark: hour gutter, one
+     column of flush blocks as tall as they last, and the "now" bar riding with the clock */
+  #sched .strip{display:grid;grid-template-columns:40px 1fr;
+    height:clamp(240px, 36vh, 380px)}
+  #sched .hrs{position:relative;border-right:1px solid rgba(105,242,255,.18)}
+  #sched .hrs span{position:absolute;right:6px;transform:translateY(-50%);
+    font-size:9px;font-weight:500;letter-spacing:.06em;font-variant-numeric:tabular-nums;
+    color:rgba(160,245,255,.55)}
+  #sched .col{position:relative;display:flex;flex-direction:column;min-width:0}
+  #sched .sb{display:flex;align-items:center;gap:8px;min-height:0;overflow:hidden;
+    padding:0 9px;border-top:1px solid rgba(105,242,255,.16);
+    font-size:clamp(10px, 1.2vw, 13px)}
+  #sched .sb:first-child{border-top:none}
+  #sched .sb .sn{font-weight:600;white-space:nowrap}
+  #sched .sb .st{margin-left:auto;font-size:.82em;font-variant-numeric:tabular-nums;
+    color:rgba(160,245,255,.55);white-space:nowrap}
+  #sched .sb.rest{opacity:.3}
+  #sched .sb.past{opacity:.26}
+  #sched .sb.now{opacity:1;background:rgba(105,242,255,.16);color:#fff;
     text-shadow:0 0 12px rgba(105,242,255,.7);
     box-shadow:inset 0 0 18px rgba(105,242,255,.14)}
-  #sched .sr.now .st{color:var(--ink)}
-  #sched .sr.now .sn{font-weight:600}
+  #sched .sb.now .st{color:var(--ink)}
+  #sched .nowbar{position:absolute;left:0;right:0;height:0;pointer-events:none}
+  #sched .nowbar i{position:absolute;left:0;right:0;top:-1px;height:1px;
+    background:rgba(190,248,255,.7);box-shadow:0 0 10px rgba(105,242,255,.85)}
+  #sched .nowbar b{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);
+    font-size:9px;font-weight:600;letter-spacing:.06em;font-variant-numeric:tabular-nums;
+    padding:2px 8px;border-radius:999px;color:#fff;
+    background:rgba(3,9,13,.86);border:1px solid rgba(105,242,255,.35);
+    box-shadow:0 0 12px rgba(105,242,255,.35)}
   #sched .sf{margin-top:10px;padding-top:9px;border-top:1px solid rgba(105,242,255,.18);
     font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
     color:rgba(160,245,255,.72)}
@@ -155,7 +173,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v25</span></div>
+  <div id="mark">SAM<span id="ver">v26</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -170,7 +188,7 @@
   </div>
   <div id="sched">
     <div class="sh"><span id="schedDay"></span><span id="schedRot"></span></div>
-    <div id="schedList"></div>
+    <div class="strip"><div class="hrs" id="schedHrs"></div><div class="col" id="schedCol"></div></div>
     <div class="sf" id="schedFoot"></div>
   </div>
   <div id="panel"><div class="ph">SETTINGS</div></div>
@@ -448,7 +466,8 @@ function statusLine(blocks, minute){
 const schedEl     = document.getElementById('sched');
 const schedDayEl  = document.getElementById('schedDay');
 const schedRotEl  = document.getElementById('schedRot');
-const schedListEl = document.getElementById('schedList');
+const schedHrsEl  = document.getElementById('schedHrs');
+const schedColEl  = document.getElementById('schedCol');
 const schedFootEl = document.getElementById('schedFoot');
 /* the card is a pinch target like the settings panel: it blocks the stage behind it, keeps
    its size and never drags */
@@ -463,16 +482,38 @@ function renderSched(){
   const rot = rotationFor(now);
   const blocks = blocksFor(rot);
   const cur = blocks.find(b => minute >= b.start && minute < b.end);
+  const dayStart = blocks.length ? blocks[0].start : TIMELINE.dayStart;
+  const dayEnd   = blocks.length ? blocks[blocks.length - 1].end : TIMELINE.normalEnd;
+  const total = Math.max(1, dayEnd - dayStart);
+  const pct = m => ((m - dayStart) / total * 100).toFixed(3) + '%';
+
   schedDayEl.textContent = now.toLocaleDateString(undefined,
     { weekday:'long', day:'numeric', month:'short' });
   schedRotEl.textContent = 'D' + rot;
-  schedListEl.innerHTML = blocks.map(b => {
-    const cls = 'sr' + (b.kind === 'rest' ? ' rest' : '') +
+
+  // hour stamps down the gutter, like Timeline's
+  let hrs = '';
+  for (let h = Math.ceil(dayStart / 60) * 60; h < dayEnd; h += 60)
+    hrs += '<span style="top:' + pct(h) + '">' + clockStr(h) + '</span>';
+  schedHrsEl.innerHTML = hrs;
+
+  // the strip: flush blocks whose height is their real duration, the NowBar riding with the clock
+  let bar = '';
+  if (minute < dayEnd){
+    const clamped = Math.min(dayEnd, Math.max(dayStart, minute));
+    const label = cur ? Math.max(0, cur.end - minute) + 'm'
+                      : (minute < dayStart ? (dayStart - minute) + 'm' : '');
+    bar = '<div class="nowbar" style="top:' + pct(clamped) + '"><i></i>' +
+          (label ? '<b>' + label + '</b>' : '') + '</div>';
+  }
+  schedColEl.innerHTML = blocks.map(b => {
+    const cls = 'sb' + (b.kind === 'rest' ? ' rest' : '') +
                 (b === cur ? ' now' : (minute >= b.end ? ' past' : ''));
-    const name = b.title || (b.kind === 'rest' ? 'Free' : '');
-    return '<div class="' + cls + '"><span class="st">' + clockStr(b.start) + '–' +
-           clockStr(b.end) + '</span><span class="sn">' + name + '</span></div>';
-  }).join('');
+    return '<div class="' + cls + '" style="flex:' + (b.end - b.start) + ' 1 0px">' +
+           (b.title ? '<span class="sn">' + b.title + '</span><span class="st">' +
+                      clockStr(b.start) + '–' + clockStr(b.end) + '</span>' : '') +
+           '</div>';
+  }).join('') + bar;
   schedFootEl.textContent = statusLine(blocks, minute);
   if (sched.open) placeSched();
 }
