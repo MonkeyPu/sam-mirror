@@ -14,6 +14,7 @@
     --ink-soft:rgba(105,242,255,.35);
     --hot:#FFFFFF;
     --font: ui-rounded, -apple-system, "SF Pro Rounded", "Helvetica Neue", system-ui, sans-serif;
+    --sw:100vw;--sh:100vh;   /* the stage's own size, set in resize(); the mirror turns it 90° */
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{
@@ -21,7 +22,8 @@
     font-family:var(--font);touch-action:none;
     -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
   }
-  #stage{position:fixed;inset:0;background:#000;overflow:hidden}
+  #stage{position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0;
+    background:#000;overflow:hidden}
 
   /* the "reflection" — the camera stands in for the mirror surface */
   /* the window: the camera feed fills the whole stage (cover) so the hands work anywhere
@@ -42,8 +44,8 @@
     color:var(--hot);text-shadow:0 0 18px rgba(105,242,255,.55),0 0 44px rgba(105,242,255,.3);
     opacity:.92;transition:opacity .3s;
   }
-  #clock .t{font-size:clamp(38px,7vw,74px);font-variant-numeric:tabular-nums}
-  #clock .d{font-size:clamp(11px,1.5vw,15px);letter-spacing:.26em;text-transform:uppercase;opacity:.6;margin-top:6px}
+  #clock .t{font-size:clamp(38px,calc(var(--sw) * .07),74px);font-variant-numeric:tabular-nums}
+  #clock .d{font-size:clamp(11px,calc(var(--sw) * .015),15px);letter-spacing:.26em;text-transform:uppercase;opacity:.6;margin-top:6px}
 
   #mark{
     position:absolute;right:22px;top:calc(env(safe-area-inset-top) + 20px);
@@ -53,17 +55,17 @@
   #mark #ver{margin-left:8px;letter-spacing:.12em;font-size:11px;opacity:.75}
 
   /* two round buttons at the top: the schedule centred, the gear top right — pinch to
-     press. 12vw / 12vh is the UI_INSET area the HUD is clamped to, so both sit just
+     press. 12 % of the stage (--sw / --sh) is the UI_INSET area the HUD is clamped to, so both sit just
      inside it and never collapse onto the clock or the SAM mark above */
   #gear,#schedbtn{
-    position:absolute;top:calc(12vh + 34px);
+    position:absolute;top:calc(var(--sh) * .12 + 34px);
     width:44px;height:44px;display:grid;place-items:center;border-radius:50%;
     border:1px solid rgba(105,242,255,.42);background:rgba(105,242,255,.06);
     box-shadow:0 0 14px rgba(105,242,255,.18);
     color:var(--ink);opacity:.78;filter:drop-shadow(0 0 10px rgba(105,242,255,.45));
     transition:opacity .2s ease,background .2s ease,box-shadow .2s ease,border-color .2s ease;
   }
-  #gear{right:calc(12vw + 6px)}
+  #gear{right:calc(var(--sw) * .12 + 6px)}
   #schedbtn{left:calc(50% - 22px)}     /* measureHud reads the centre, so 50% is the stage middle */
   #gear svg,#schedbtn svg{width:25px;height:25px;display:block}
   /* the button lights up while its card is open */
@@ -76,7 +78,7 @@
   /* today's timetable, hung under its button — same glass as the settings panel */
   #sched{
     position:absolute;z-index:2;display:none;
-    width:clamp(250px, 34vw, 420px);padding:16px 18px 14px;border-radius:26px;
+    width:clamp(250px, calc(var(--sw) * .34), 420px);padding:16px 18px 14px;border-radius:26px;
     background:rgba(3,9,13,.62);border:1px solid rgba(105,242,255,.22);
     box-shadow:0 0 34px rgba(105,242,255,.16),inset 0 0 30px rgba(105,242,255,.05);
     -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
@@ -89,21 +91,22 @@
   /* the day strip — Timeline's DayStrip in the mirror's blue on dark: hour gutter, one
      column of flush blocks as tall as they last, and the "now" bar riding with the clock */
   #sched .strip{display:grid;grid-template-columns:40px 1fr;
-    height:clamp(240px, 36vh, 380px)}
+    height:clamp(240px, calc(var(--sh) * .36), 380px)}
   #sched .hrs{position:relative;border-right:2px solid rgba(105,242,255,.55)}
   #sched .hrs span{position:absolute;right:6px;transform:translateY(-50%);
     font-size:9px;font-weight:500;letter-spacing:.06em;font-variant-numeric:tabular-nums;
     color:rgba(160,245,255,.55)}
   #sched .col{position:relative;display:flex;flex-direction:column;min-width:0}
   #sched .sb{display:flex;align-items:center;gap:8px;min-height:0;overflow:hidden;
-    padding:0 9px;border-top:2px solid rgba(105,242,255,.5);
-    font-size:clamp(10px, 1.2vw, 13px)}
+    padding:0 9px;border-top:2px solid rgba(140,246,255,.9);
+    font-size:clamp(10px, calc(var(--sw) * .012), 13px)}
   #sched .sb:first-child{border-top:none}
   #sched .sb .sn{font-weight:600;white-space:nowrap}
   #sched .sb .st{margin-left:auto;font-size:.82em;font-variant-numeric:tabular-nums;
-    color:rgba(160,245,255,.55);white-space:nowrap}
-  #sched .sb.rest{opacity:.3}
-  #sched .sb.past{opacity:.26}
+    color:rgba(215,251,255,.92);white-space:nowrap}
+  /* dim the block's text, not its rule — the lines between blocks stay as visible as the gutter */
+  #sched .sb.rest > *{opacity:.3}
+  #sched .sb.past > *{opacity:.26}
   #sched .sb.now{opacity:1;background:rgba(105,242,255,.16);color:#fff;
     text-shadow:0 0 12px rgba(105,242,255,.7);
     box-shadow:inset 0 0 18px rgba(105,242,255,.14)}
@@ -122,12 +125,12 @@
 
   #panel{
     position:absolute;z-index:3;padding:14px 14px 16px;border-radius:28px;
-    --opt:clamp(56px, 13vw, 84px);
+    --opt:clamp(56px, calc(var(--sw) * .13), 84px);
     background:rgba(3,9,13,.6);border:1px solid rgba(105,242,255,.22);
     box-shadow:0 0 34px rgba(105,242,255,.16),inset 0 0 30px rgba(105,242,255,.05);
     -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
     display:none;
-    grid-template-columns:repeat(5, var(--opt));gap:clamp(8px, 1.6vw, 14px);
+    grid-template-columns:repeat(5, var(--opt));gap:clamp(8px, calc(var(--sw) * .016), 14px);
   }
   #panel.open{display:grid}
   #panel .ph{font-size:9.5px;letter-spacing:.36em;color:var(--ink);opacity:.6;
@@ -136,7 +139,7 @@
   #panel .opt{
     width:var(--opt);height:var(--opt);border-radius:50%;padding:8px;
     display:grid;place-items:center;text-align:center;line-height:1.3;
-    font-size:clamp(8px, 1.15vw, 10px);letter-spacing:.14em;
+    font-size:clamp(8px, calc(var(--sw) * .0115), 10px);letter-spacing:.14em;
     border:1px solid rgba(105,242,255,.3);color:rgba(255,255,255,.6);
     background:rgba(105,242,255,.03);
     transition:background .2s ease,color .2s ease,box-shadow .2s ease,border-color .2s ease;
@@ -159,7 +162,7 @@
     background:#000;transition:opacity .5s ease;
   }
   #boot.gone{opacity:0;pointer-events:none}
-  #boot .logo{font-size:clamp(44px,10vw,88px);font-weight:200;letter-spacing:.3em;
+  #boot .logo{font-size:clamp(44px, calc(var(--sw) * .10), 88px);font-weight:200;letter-spacing:.3em;
     color:var(--hot);text-shadow:0 0 30px rgba(105,242,255,.7);margin-right:-.3em}
   #boot .sub{font-size:11px;letter-spacing:.36em;text-transform:uppercase;color:var(--ink);opacity:.55}
   #boot .msg{font-size:13px;letter-spacing:.08em;color:rgba(255,255,255,.6);max-width:34em;line-height:1.7}
@@ -173,7 +176,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v28</span></div>
+  <div id="mark">SAM<span id="ver">v29</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -208,6 +211,7 @@ import { FilesetResolver, HandLandmarker }
 const WASM_ROOT  = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
 const MODEL_URL  = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 
+const stageEl = document.getElementById('stage');
 const video   = document.getElementById('cam');
 const canvas  = document.getElementById('hud');
 const ctx     = canvas.getContext('2d');
@@ -347,7 +351,7 @@ function placePanel(){
 function measurePanel(){
   if (!panel.open) return;
   applyHud(panel);
-  const pr = panelEl.getBoundingClientRect();
+  const pr = boxOf(panelEl);
   panel.rw = Math.max(20, pr.width  / 2);
   panel.rh = Math.max(20, pr.height / 2);
   panel.marginX = Math.min(panel.rw, S.w / 2);
@@ -356,7 +360,7 @@ function measurePanel(){
   panel.x = cx; panel.y = cy;
   applyHud(panel);
   for (const r of ROWS){
-    const b = r.el.getBoundingClientRect();
+    const b = boxOf(r.el);
     r.box = { dx: b.left + b.width / 2 - cx, dy: b.top + b.height / 2 - cy,
               rw: Math.max(12, b.width / 2), rh: Math.max(10, b.height / 2) };
   }
@@ -525,7 +529,7 @@ function placeSched(){
   if (!g || g.x == null) return;
   sched.s = 1;
   applyHud(sched);                               // its width is CSS-given, so any spot measures it
-  const r = schedEl.getBoundingClientRect();
+  const r = boxOf(schedEl);
   sched.rw = Math.max(20, r.width  / 2);
   sched.rh = Math.max(20, r.height / 2);
   sched.x = g.x;
@@ -577,9 +581,18 @@ function applyHud(it){
   it.el.style.transform = 'translate(-50%,-50%) scale(' + it.s.toFixed(3) + ')';
 }
 
+// #stage is turned 90°, so getBoundingClientRect() answers in screen space; this maps a box
+// back into the stage's own layout coordinates
+function boxOf(el){
+  const r = el.getBoundingClientRect();
+  if (!S.rot) return { left:r.left, top:r.top, width:r.width, height:r.height };
+  const ww = window.innerWidth;           // design x runs down the screen, design y runs left
+  return { left:r.top, top:ww - r.right, width:r.height, height:r.width };
+}
+
 function measureHud(){
   for (const it of hud.items){
-    const r = it.el.getBoundingClientRect();
+    const r = boxOf(it.el);
     it.rw = Math.max(20, r.width  / 2);
     it.rh = Math.max(10, r.height / 2);
     it.x = r.left + r.width  / 2;
@@ -945,9 +958,12 @@ function updateHands(res, now){
 /* The window is the whole browser: the camera feed cover-fills the stage, so the hands
    track across the entire window and project() maps them there. The buttons live inside a
    smaller area than that (UI_INSET), which is where every HUD element is clamped to. */
+// vertical mirror: the stage is turned 90° clockwise, so what was the design's left side is
+// the top of the screen (turn the screen itself upright to read it)
+const MIRROR_ROTATE = true;
 const UI_INSET = 0.12;                   // fraction of the stage kept clear around the buttons
 const uiMargins = () => ({ mx: Math.max(34, S.w * UI_INSET), my: Math.max(26, S.h * UI_INSET) });
-let S = { w:0, h:0, dpr:1, cam:{ x:0, y:0, w:0, h:0, scale:1 } };
+let S = { w:0, h:0, dpr:1, rot:false, cam:{ x:0, y:0, w:0, h:0, scale:1 } };
 
 function layoutCamera(){
   const vw = video.videoWidth  || 1280;
@@ -964,8 +980,19 @@ function layoutCamera(){
 
 function resize(){
   S.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  S.w = window.innerWidth;
-  S.h = window.innerHeight;
+  // the mirror is vertical: the stage keeps the design's own coordinates (its left side is the
+  // top of the screen) and is turned 90° clockwise to fill the window, so the design's width
+  // is the window's height and its height is the window's width. Layout, the camera box and
+  // project() all stay in that design space.
+  const ww = window.innerWidth, wh = window.innerHeight;
+  S.rot = MIRROR_ROTATE;
+  S.w = S.rot ? wh : ww;
+  S.h = S.rot ? ww : wh;
+  stageEl.style.width  = S.w + 'px';
+  stageEl.style.height = S.h + 'px';
+  stageEl.style.transform = S.rot ? 'translateX(' + ww + 'px) rotate(90deg)' : 'none';
+  document.documentElement.style.setProperty('--sw', S.w + 'px');
+  document.documentElement.style.setProperty('--sh', S.h + 'px');
   canvas.width  = Math.round(S.w * S.dpr);
   canvas.height = Math.round(S.h * S.dpr);
   ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
@@ -1184,8 +1211,9 @@ window.addEventListener('resize', resize, { passive:true });
 window.addEventListener('orientationchange', () => setTimeout(resize, 250));
 document.addEventListener('gesturestart', e => e.preventDefault());
 
+resize();              // the stage is turned and sized first, so the measurements are true
 measureHud();
-resize();
+clampHud();
 requestAnimationFrame(tick);
 
 (async () => {
