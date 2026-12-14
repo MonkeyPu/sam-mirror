@@ -127,7 +127,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v20</span></div>
+  <div id="mark">SAM<span id="ver">v21</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -232,7 +232,7 @@ function pinchRatio(t){
   const s = dist2(t.pts[0], t.pts[9]) || 1e-6;
   return dist2(t.pts[4], t.pts[8]) / s;
 }
-const PINCH_MIN = 0.10, PINCH_MAX = 1.10;          // closed … fully spread
+const PINCH_MIN = 0.15, PINCH_MAX = 1.10;          // closed … fully spread (0 % = the pinch threshold)
 const pinchPct = r => clamp01((r - PINCH_MIN) / (PINCH_MAX - PINCH_MIN));
 
 /* the settings panel: every switch that used to be a held finger count is now a press.
@@ -345,8 +345,10 @@ function actionFlash(msg, ms = 1700){
 
 /* ---------- HUD objects — pinch to press, hold the pinch to drag, two hands pinch to size ---------- */
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
-const PINCH_ON = 0.10;                         // closed past this = pinching (a press begins)
-const GRAB_OFF  = 0.20;                        // a press and a drag both end only when it opens out
+const PINCH_ON = 0.15;                         // closed past this = pinching (a press begins)
+const GRAB_OFF  = 0.28;                        // a press and a drag both end only when it opens out
+const SIZE_DAMP = 0.55;                        // < 1 damps hand travel, so the size moves gently
+const SIZE_SMOOTH = 200;                       // ms — the size eases toward where the hands say
 const HOLD_MS   = 520;                         // pinch held this long on an element starts dragging
 const PRESS_PAD = 7;                           // px of slack around an element's box
 const PRESS_COOL = 320;                        // ms — one press per element, so a wobbling grip cannot double-tap
@@ -526,8 +528,8 @@ function sizeHud(live, it, dt, gp){
       sz.out = 0;
       const p = pinchTips(hand);
       const d = Math.max(24, Math.hypot(p.x - gp.x, p.y - gp.y));
-      const want = Math.max(0.35, sz.s0 * (d / sz.d0));   // no upper limit — grow as big as the hands say
-      it.s += (want - it.s) * Math.min(1, dt / 110);
+      const want = Math.max(0.35, sz.s0 * Math.pow(d / sz.d0, SIZE_DAMP));   // damped — no upper limit
+      it.s += (want - it.s) * Math.min(1, dt / SIZE_SMOOTH);
       sz.tx = (p.x + gp.x) / 2 + sz.ox;                     // the item rides between the hands
       sz.ty = (p.y + gp.y) / 2 + sz.oy;
       return;
