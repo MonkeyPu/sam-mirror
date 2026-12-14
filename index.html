@@ -81,7 +81,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v10</span></div>
+  <div id="mark">SAM<span id="ver">v11</span></div>
   <div id="stats"></div>
 
   <div id="boot">
@@ -275,7 +275,8 @@ function updateGesture(now){
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 const PINCH_ON = 0.42, PINCH_OFF = 0.62;      // pinchRatio thresholds, hysteresis between them
 const GRAB_OFF  = 0.80;                        // the holding hand lets go only when it opens out
-const SIZE_RELEASE = 1.25;                     // the sizing hand stops only when it opens right out
+const SIZE_RELEASE = 1.25;                     // the sizing hand stops when it opens right out
+const SIZE_GRACE = 160;                        // ms a sizing fingertip may slip off the item
 
 // each item gets a real centre on the stage instead of a CSS corner, so a grab can move it
 const hud = {
@@ -331,6 +332,13 @@ function inBox(it, p, pad = 0){
 }
 const SIZE_PAD = 24;      // px of slack around the item for the sizing hand
 
+// the sizing hand has to stay ON the item: both tips inside its box, and never a box smaller
+// than it was when the size job began (or shrinking would cut itself off)
+function inSizeZone(it, s0, p){
+  return Math.abs(p.x - it.x) <= Math.max(it.rw * it.s, it.rw * s0) + SIZE_PAD &&
+         Math.abs(p.y - it.y) <= Math.max(it.rh * it.s, it.rh * s0) + SIZE_PAD;
+}
+
 function updateHud(now, dt){
   const live = state.hands.filter(t => t.fresh);
 
@@ -379,29 +387,36 @@ function updateHud(now, dt){
   actionFlash('HOLD · ' + hit.name + ' · OTHER HAND SIZES');
 }
 
-// the second hand sizes the held item, but only from on the item itself: both of its
-// fingertips have to be inside the item's box first. Then its own thumb↔index spread is the
-// handle — spread to grow, close to shrink. It deliberately does not release on a wide
-// pinch, or scaling up would drop the handle mid-gesture.
+// the second hand sizes the held item, but only while it is ON the item: both fingertips
+// inside the item's box, and the job drops the moment either one leaves it. Its own
+// thumb↔index spread is the handle — spread to grow, close to shrink. It does not release
+// on a wide pinch alone (scaling up would drop the handle), only when it comes off the item.
 function sizeHud(live, it, dt){
   const sz = hud.size;
   if (sz){
     const hand = live.find(t => t.idx === sz.idx);
     const r = hand ? pinchRatio(hand) : Infinity;
-    if (hand && r <= SIZE_RELEASE){
+    const p = hand ? pinchTips(hand) : null;
+    const on = !!hand && r <= SIZE_RELEASE &&
+               inSizeZone(it, sz.s0, p.a) && inSizeZone(it, sz.s0, p.b);
+    if (on){
+      sz.out = 0;
       const want = clamp(sz.s0 * (Math.max(0.06, r) / sz.r0), 0.35, 3.2);
       it.s += (want - it.s) * Math.min(1, dt / 110);
       state.resizeHot = true;
       return;
     }
-    hud.size = null;                                        // hand gone, or opened right out
+    state.resizeHot = true;                                 // still frozen, no counter slip
+    sz.out = (sz.out || 0) + dt;
+    if (sz.out < SIZE_GRACE) return;                        // hold the size through a flicker
+    hud.size = null;                                        // gone, opened out, or off the item
   }
   for (const t of live){
     if (t.idx === hud.grab.idx) continue;                   // the holding hand only moves, never sizes
     const p = pinchTips(t);
     if (!inBox(it, p.a, SIZE_PAD) || !inBox(it, p.b, SIZE_PAD)) continue;   // and only from on the item
     if (pinchRatio(t) >= PINCH_ON) continue;                // start closed, then spread
-    hud.size = { idx: t.idx, s0: it.s, r0: Math.max(0.18, pinchRatio(t)) };
+    hud.size = { idx: t.idx, s0: it.s, r0: Math.max(0.18, pinchRatio(t)), out: 0 };
     state.resizeHot = true;
     return;
   }
