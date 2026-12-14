@@ -127,7 +127,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v23</span></div>
+  <div id="mark">SAM<span id="ver">v24</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -365,6 +365,7 @@ const SIZE_GRACE = 160;                        // ms a sizing pinch may slip bef
 const hud = {
   grab: null, size: null,
   holds: new Map(),          // track idx -> { item, since } : the element a hand is pinching
+  pinches: new Map(),        // track idx -> true while that hand's pinch is closed (CLICK edge)
   items: [
     { el: clockEl, name: 'CLOCK' },
     { el: document.getElementById('mark'), name: 'SAM' },
@@ -453,12 +454,26 @@ function targetAt(list, p){
 function firePress(item, hand, now){
   if (now - (item.lastPress ?? -1e9) < PRESS_COOL) return;
   item.lastPress = now;
-  if (state.clicks && hand){                             // CLICK on: mark the press with a circle
-    const p = pinchTips(hand);
-    fx.clicks.push({ x: p.x, y: p.y, t0: now });
-    if (fx.clicks.length > 12) fx.clicks.shift();
-  }
   if (item.press) item.press(hand);
+}
+
+// CLICK on: every pinch leaves a circle where the fingers close — on a button, the panel,
+// or the empty stage. One ripple per pinch: the map remembers which hands are closed.
+function trackPinchClicks(live, now){
+  for (const idx of [...hud.pinches.keys()])
+    if (!live.some(t => t.idx === idx)) hud.pinches.delete(idx);
+  for (const t of live){
+    const r = pinchRatio(t);
+    if (r <= PINCH_ON){
+      if (hud.pinches.has(t.idx)) continue;
+      hud.pinches.set(t.idx, true);
+      if (state.clicks){
+        const p = pinchTips(t);
+        fx.clicks.push({ x: p.x, y: p.y, t0: now });
+        if (fx.clicks.length > 12) fx.clicks.shift();
+      }
+    } else if (r > GRAB_OFF) hud.pinches.delete(t.idx);
+  }
 }
 
 function updateHud(now, dt){
@@ -467,6 +482,8 @@ function updateHud(now, dt){
   // a hand that left the frame lets go of whatever it was pinching
   for (const idx of [...hud.holds.keys()])
     if (!live.some(t => t.idx === idx)) hud.holds.delete(idx);
+
+  trackPinchClicks(live, now);       // every pinch — button or empty stage — leaves its circle
 
   // the dragging hand moves the item — it never scales anything
   const g = hud.grab;
