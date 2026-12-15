@@ -235,7 +235,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v47</span></div>
+  <div id="mark">SAM<span id="ver">v48</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -880,6 +880,7 @@ function openFitter(){
   measureFitter();                             // it has a box only once it is shown
   paintFitStat();
   startPose();
+  loadWardrobe();
   actionFlash('FITTER');
 }
 
@@ -924,7 +925,7 @@ function updatePose(res, now){
     fitter.seen = now;
     let n = 0;
     for (const p of lm) if ((p.visibility ?? 1) > 0.5) n++;
-    fitter.stat = 'body tracked · ' + n + ' points';
+    fitter.stat = 'body tracked · ' + n + ' points' + wardrobeTag();
   } else fitter.stat = 'searching for body…';
   paintFitStat();
 }
@@ -968,6 +969,173 @@ function drawPose(now){
     ctx.shadowColor = '#B4FF3C';
     ctx.shadowBlur = 14 * unit;
     ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 3.2 * unit, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ---------- WARDROBE: the clothes Fitter puts on the person ---------- */
+/* A garment is a folder under garments/: photo.jpg (the clothing, photographed flat) and
+   spec.json (the filled template from garments/PROMPT.md). The template's job is to say where
+   a rectangle of the photo lands on the body; the app solves the rest. The body frame is read
+   from the pose — shoulders 11/12 and hips 23/24 — and is lined up with the photo as the mirror
+   shows it: the photo's left side is the wearer's right, so it lands on landmark 12. */
+const WARDROBE_URL = 'garments/index.json';
+const GARMENT_MAX  = 1024;                 // px on the photo's long side: plenty for the glass, cheap per frame
+const wardrobe = { list: [], loaded: false, loading: false };
+
+function wardrobeTag(){
+  if (!wardrobe.loaded) return '';
+  if (!wardrobe.list.length) return ' · no garments';
+  return ' · ' + wardrobe.list.map(g => g.name).join(' + ');
+}
+
+async function loadWardrobe(){
+  if (wardrobe.loaded || wardrobe.loading) return;
+  wardrobe.loading = true;
+  try{
+    const r = await fetch(WARDROBE_URL, { cache:'no-cache' });
+    const idx = r.ok ? await r.json() : { garments: [] };
+    const ids = Array.isArray(idx.garments) ? idx.garments : [];
+    for (const id of ids){
+      const g = await loadGarment(id);
+      if (g) wardrobe.list.push(g);
+    }
+  }catch(err){ console.warn('wardrobe load failed', err); }
+  wardrobe.loaded = true; wardrobe.loading = false;
+  paintFitStat();
+}
+
+async function loadGarment(id){
+  try{
+    const r = await fetch('garments/' + id + '/spec.json', { cache:'no-cache' });
+    if (!r.ok) throw new Error('spec ' + r.status);
+    const spec = await r.json();
+    const panels = (Array.isArray(spec.panels) ? spec.panels : []).filter(p =>
+      p && Array.isArray(p.img) && Array.isArray(p.body) &&
+      p.img.length === 4 && p.body.length === 4).map(p => ({
+        img:  p.img.map(c => [Number(c?.[0]) || 0, Number(c?.[1]) || 0]),
+        body: p.body.map(c => [Number(c?.[0]) || 0, Number(c?.[1]) || 0]),
+      }));
+    if (!panels.length) throw new Error('no usable panels');
+    const raw = new Image();
+    raw.src = 'garments/' + id + '/' + (spec.photo || 'photo.jpg');
+    await raw.decode();
+    const img = preparePhoto(raw, spec.cutout !== false);
+    const a = spec.adjust || {};
+    return {
+      id, name: spec.name || id, img, w: img.width, h: img.height, panels,
+      opacity: typeof spec.opacity === 'number' ? spec.opacity : 1,
+      adjust: { u: Number(a.u) || 0, v: Number(a.v) || 0,
+                su: Number(a.su) || 1, sv: Number(a.sv) || 1 },
+    };
+  }catch(err){ console.warn('garment ' + id + ' failed', err); return null; }
+}
+
+// the photo is kept as a canvas (down to GARMENT_MAX) with its background knocked out: the
+// flood fill starts at the border and eats everything within TOL of the border's own colour, so
+// a shirt shot on white comes out as a cut-out. A photo that already has alpha is left alone.
+function preparePhoto(raw, doCutout){
+  const nw = raw.naturalWidth || raw.width, nh = raw.naturalHeight || raw.height;
+  const k = Math.min(1, GARMENT_MAX / Math.max(nw, nh));
+  const w = Math.max(1, Math.round(nw * k)), h = Math.max(1, Math.round(nh * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently:true });
+  x.drawImage(raw, 0, 0, w, h);
+  if (!doCutout) return c;
+  let id;
+  try{ id = x.getImageData(0, 0, w, h); }catch(e){ return c; }   // cross-origin photo: leave it whole
+  const d = id.data;
+  const at = k => { const i = k * 4; return [d[i], d[i+1], d[i+2], d[i+3]]; };
+  const corners = [at(0), at(w - 1), at((h - 1) * w), at(h * w - 1)];
+  if (corners.some(cr => cr[3] < 250)) return c;                 // already a cut-out
+  const TOL = 42;
+  const refs = [];
+  for (const cr of corners)
+    if (!refs.some(r => Math.abs(r[0]-cr[0]) <= TOL && Math.abs(r[1]-cr[1]) <= TOL && Math.abs(r[2]-cr[2]) <= TOL))
+      refs.push(cr);
+  const mark = new Uint8Array(w * h);
+  for (const r of refs){
+    const r0 = r[0], r1 = r[1], r2 = r[2];
+    const ok = idx => {
+      const i = idx * 4;
+      return Math.abs(d[i] - r0) <= TOL && Math.abs(d[i+1] - r1) <= TOL && Math.abs(d[i+2] - r2) <= TOL;
+    };
+    const st = [];
+    for (let px = 0; px < w; px++){ if (ok(px)) st.push(px); if (ok((h - 1) * w + px)) st.push((h - 1) * w + px); }
+    for (let py = 1; py < h - 1; py++){ if (ok(py*w)) st.push(py * w); if (ok(py*w + w - 1)) st.push(py * w + w - 1); }
+    while (st.length){
+      const idx = st.pop();
+      if (mark[idx] || !ok(idx)) continue;
+      mark[idx] = 1;
+      const px = idx % w, py = (idx - px) / w;
+      if (px > 0)     st.push(idx - 1);
+      if (px < w - 1) st.push(idx + 1);
+      if (py > 0)     st.push(idx - w);
+      if (py < h - 1) st.push(idx + w);
+    }
+  }
+  for (let idx = 0; idx < w * h; idx++) if (mark[idx]) d[idx * 4 + 3] = 0;
+  x.putImageData(id, 0, 0);
+  return c;
+}
+
+// one triangle of the photo stretched onto three points of the body: clip to the triangle, solve
+// the affine photo→stage map for it, draw the whole photo through that map
+function texTri(img, s0, s1, s2, d0, d1, d2){
+  const x0 = s0.x, y0 = s0.y, x1 = s1.x, y1 = s1.y, x2 = s2.x, y2 = s2.y;
+  const den = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+  if (!den) return;
+  const a = ((d1.x - d0.x) * (y2 - y0) - (d2.x - d0.x) * (y1 - y0)) / den;
+  const c = ((x1 - x0) * (d2.x - d0.x) - (x2 - x0) * (d1.x - d0.x)) / den;
+  const e = d0.x - a * x0 - c * y0;
+  const b = ((d1.y - d0.y) * (y2 - y0) - (d2.y - d0.y) * (y1 - y0)) / den;
+  const f = ((x1 - x0) * (d2.y - d0.y) - (x2 - x0) * (d1.y - d0.y)) / den;
+  const g = d0.y - b * x0 - f * y0;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(d0.x, d0.y); ctx.lineTo(d1.x, d1.y); ctx.lineTo(d2.x, d2.y); ctx.closePath();
+  ctx.clip();
+  ctx.transform(a, b, c, f, e, g);
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+
+// a hair of overlap on each triangle so the seam between the two halves of a panel never shows
+function growTri(t, k){
+  const cx = (t[0].x + t[1].x + t[2].x) / 3, cy = (t[0].y + t[1].y + t[2].y) / 3;
+  return t.map(p => {
+    const dx = p.x - cx, dy = p.y - cy, m = Math.hypot(dx, dy) || 1;
+    return { x: p.x + dx / m * k, y: p.y + dy / m * k };
+  });
+}
+
+function drawGarments(now){
+  if (!wardrobe.list.length) return;
+  const lm = fitter.pts;
+  if (!lm) return;
+  const alpha = Math.max(0, Math.min(1, 1 - (now - fitter.seen) / 450));
+  if (alpha <= 0.01) return;
+  for (const i of [11, 12, 23, 24]) if ((lm[i].visibility ?? 1) <= 0.4) return;   // no torso, no clothes
+  const P = i => project(lm[i].x, lm[i].y);
+  const SL = P(12), SR = P(11), HL = P(24), HR = P(23);    // photo-left is the wearer's right
+  const body = (u, v) => {
+    const sx = SL.x + u * (SR.x - SL.x), sy = SL.y + u * (SR.y - SL.y);
+    const hx = HL.x + u * (HR.x - HL.x), hy = HL.y + u * (HR.y - HL.y);
+    return { x: sx + v * (hx - sx), y: sy + v * (hy - sy) };
+  };
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  for (const gm of wardrobe.list){
+    const adj = gm.adjust;
+    ctx.globalAlpha = alpha * gm.opacity;
+    for (const p of gm.panels){
+      const s = p.img.map(([x, y]) => ({ x: x * gm.w, y: y * gm.h }));
+      const t = p.body.map(([u, v]) => body(u * adj.su + adj.u, v * adj.sv + adj.v));
+      const A = growTri([t[0], t[1], t[2]], 0.6), B = growTri([t[0], t[2], t[3]], 0.6);
+      texTri(gm.img, s[0], s[1], s[2], A[0], A[1], A[2]);
+      texTri(gm.img, s[0], s[2], s[3], B[0], B[1], B[2]);
+    }
   }
   ctx.restore();
 }
@@ -1785,7 +1953,7 @@ function draw(now){
   drawClicks(now);
   if (state.skeleton) for (const t of state.hands) drawHand(t, now);
   if (state.dist) for (const t of state.hands) drawDistLine(t, now);
-  if (fitter.open) drawPose(now);
+  if (fitter.open){ drawGarments(now); drawPose(now); }
   drawToast(now);
   drawHudGrab(now);
   drawLibPreview();

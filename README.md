@@ -22,6 +22,9 @@ be drawn on real glass (only lit pixels show through a one-way mirror).
 - **Touch** — tap anywhere and a bright ripple runs out from the touch point; a bottom bar
   of large targets toggles Skeleton / Glass / Clock / Stats and fades away after 6 s of no
   input.
+- **Fitter** — the first app in the app library: reads the body with MediaPipe's pose model,
+  draws the 33-point skeleton on the person, and puts clothes from `garments/` on them — a
+  photo of a garment plus the template a vision AI fills in from it. See `garments/README.md`.
 - **Clock** — thin bright type, top left, the thing a mirror is actually for.
 
 Everything is drawn in `#69F2FF` / white on pure black on purpose: that is the palette the
