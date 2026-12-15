@@ -172,14 +172,42 @@
   #fitter.open{display:flex}
   #fitstat{font-size:10px;letter-spacing:.18em;text-transform:uppercase;text-align:center;
     line-height:1.5;max-width:180px;color:rgba(232,255,214,.97);text-shadow:var(--ol)}
-  #fitx{
+  #fitx,#fitward{
     width:44px;height:44px;border-radius:50%;
     display:grid;place-items:center;
     border:1.5px solid rgba(180,255,60,.9);background:rgba(0,0,0,.8);
     box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 16px rgba(180,255,60,.35);
     color:var(--lime);filter:drop-shadow(0 0 8px rgba(180,255,60,.7));
   }
-  #fitx svg{width:18px;height:18px;display:block}
+  #fitx svg,#fitward svg{width:18px;height:18px;display:block}
+  /* the wardrobe card: the clothes in garments/, one photo tile each, opened by the hanger
+     button at the top of Fitter's column. A tile pinched takes that piece on or off the person
+     and lights while it is worn */
+  #ward{
+    position:absolute;z-index:2;display:none;padding:14px;border-radius:26px;
+    max-width:min(76vw, 600px);
+    background:rgba(0,0,0,.82);border:1.5px solid rgba(180,255,60,.85);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 34px rgba(180,255,60,.24),inset 0 0 30px rgba(180,255,60,.06);
+    -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
+  }
+  #ward.open{display:block}
+  #ward .wh{font-size:9.5px;letter-spacing:.34em;color:var(--lime);text-shadow:var(--ol);
+    text-align:center;margin-bottom:12px}
+  #wardgrid{display:flex;flex-wrap:wrap;gap:12px}
+  #wardgrid .wg{
+    width:clamp(68px, 11vmin, 96px);padding:8px 6px 7px;border-radius:18px;
+    display:flex;flex-direction:column;align-items:center;gap:6px;
+    border:1.5px solid rgba(105,242,255,.45);background:rgba(0,0,0,.72);
+    color:rgba(232,255,214,.9);
+  }
+  #wardgrid .wg canvas{width:100%;height:auto;max-height:clamp(68px, 11vmin, 96px);display:block;
+    border-radius:12px}
+  #wardgrid .wn{font-size:9px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;
+    text-align:center;line-height:1.3;text-shadow:var(--ol)}
+  #wardgrid .wg.on{border-color:rgba(180,255,60,.95);color:var(--lime);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 18px rgba(180,255,60,.42),inset 0 0 14px rgba(180,255,60,.1)}
+  #wardgrid .wempty{font-size:10px;letter-spacing:.18em;text-transform:uppercase;
+    color:rgba(232,255,214,.85);text-shadow:var(--ol);padding:6px 4px}
 
   /* the card is a plain timetable — classes and their times, nothing that follows the clock */
   #panel{
@@ -273,6 +301,13 @@
     </div>
   </div>
   <div id="fitter">
+    <div id="fitward" title="Wardrobe">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 6a2 2 0 1 0 -4 0c0 1.667 .5 3.667 1 5"/>
+        <path d="M3.5 19.5l8.5 -6.5l8.5 6.5a1 1 0 0 1 -.6 1.8h-15.8a1 1 0 0 1 -.6 -1.8z"/>
+      </svg>
+    </div>
     <div id="fitx" title="Close">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
         <path d="M6 6l12 12M18 6L6 18"/>
@@ -280,6 +315,7 @@
     </div>
     <span id="fitstat">loading body model…</span>
   </div>
+  <div id="ward"><div class="wh">WARDROBE</div><div id="wardgrid"></div></div>
   <div id="panel"><div class="ph">SETTINGS</div></div>
   <div id="stats"></div>
 
@@ -822,14 +858,17 @@ const POSE_EDGES = [
 
 const fitterEl  = document.getElementById('fitter');
 const fitXEl    = document.getElementById('fitx');
+const fitWardEl = document.getElementById('fitward');
 const fitStatEl = document.getElementById('fitstat');
 const libAppsEl = document.getElementById('libapps');
 
 const fitter = {
   el: fitterEl, name: 'FITTER', x: null, y: null, s: 1, rw: 0, rh: 0, open: false,
-  xb: null, pts: null, seen: -1e9, stat: 'loading body model…',
+  xb: null, wb: null, pts: null, seen: -1e9, stat: 'loading body model…',
 };
 const fitX = { name: 'FITTER CLOSE', draggable: false, press(){ closeFitter(); } };
+// the hanger button at the top of the column: opens (or closes) the wardrobe card
+const fitWard = { name: 'FITTER WARDROBE', draggable: false, press(){ toggleWard(); } };
 
 // the apps the library holds. One so far: Fitter. Pressing a tile closes the library and opens
 // the app on the stage — but only while the library is not held: mid-drag or mid-size a pinch
@@ -889,6 +928,7 @@ function closeFitter(){
   fitter.open = false;
   fitter.pts = null;
   fitterEl.classList.remove('open');
+  closeWard();
   hud.holds.clear();
   hud.throw = null;
   actionFlash('FITTER OFF');
@@ -911,6 +951,9 @@ function measureFitter(){
   fitter.xb = { dx: fitXEl.offsetLeft + fitXEl.offsetWidth  / 2 - fitter.rw,
                 dy: fitXEl.offsetTop  + fitXEl.offsetHeight / 2 - fitter.rh,
                 rw: fitXEl.offsetWidth / 2, rh: fitXEl.offsetHeight / 2 };
+  fitter.wb = { dx: fitWardEl.offsetLeft + fitWardEl.offsetWidth  / 2 - fitter.rw,
+                dy: fitWardEl.offsetTop  + fitWardEl.offsetHeight / 2 - fitter.rh,
+                rw: fitWardEl.offsetWidth / 2, rh: fitWardEl.offsetHeight / 2 };
   const m = marginOf(fitter);
   fitter.x = clamp(fitter.x, m.mx, Math.max(m.mx, S.w - m.mx));
   fitter.y = clamp(fitter.y, m.my, Math.max(m.my, S.h - m.my));
@@ -986,7 +1029,8 @@ const wardrobe = { list: [], loaded: false, loading: false };
 function wardrobeTag(){
   if (!wardrobe.loaded) return '';
   if (!wardrobe.list.length) return ' · no garments';
-  return ' · ' + wardrobe.list.map(g => g.name).join(' + ');
+  const on = wardrobe.list.filter(g => g.worn);
+  return on.length ? ' · ' + on.map(g => g.name).join(' + ') : ' · nothing on';
 }
 
 async function loadWardrobe(){
@@ -1003,6 +1047,7 @@ async function loadWardrobe(){
   }catch(err){ console.warn('wardrobe load failed', err); }
   wardrobe.loaded = true; wardrobe.loading = false;
   paintFitStat();
+  if (ward.open){ renderWard(); placeWard(); }    // the card was open before the list arrived
 }
 
 async function loadGarment(id){
@@ -1023,7 +1068,7 @@ async function loadGarment(id){
     const img = preparePhoto(raw, spec.cutout !== false);
     const a = spec.adjust || {};
     return {
-      id, name: spec.name || id, img, w: img.width, h: img.height, panels,
+      id, name: spec.name || id, img, w: img.width, h: img.height, panels, worn: true,
       opacity: typeof spec.opacity === 'number' ? spec.opacity : 1,
       adjust: { u: Number(a.u) || 0, v: Number(a.v) || 0,
                 su: Number(a.su) || 1, sv: Number(a.sv) || 1 },
@@ -1109,6 +1154,100 @@ function growTri(t, k){
   });
 }
 
+/* ---------- THE WARDROBE CARD: the clothes uploaded under garments/, one tile per piece ---------- */
+/* The hanger button at the top of Fitter's column opens it. A tile is the garment's own cut-out
+   photo over its name; a pinch on a tile takes that piece on or off the person, and the tile
+   lights while it is worn. It hangs to the left of Fitter's column and, like the settings card,
+   is neither dragged nor sized. */
+const wardEl     = document.getElementById('ward');
+const wardGridEl = document.getElementById('wardgrid');
+const ward = {
+  el: wardEl, name: 'WARDROBE', x: 0, y: 0, s: 1, rw: 0, rh: 0, open: false,
+  scalable: false, draggable: false, press: null, marginX: 34, marginY: 26, tiles: [],
+};
+
+function renderWard(){
+  wardGridEl.textContent = '';
+  ward.tiles = [];
+  if (!wardrobe.list.length){
+    const e = document.createElement('div');
+    e.className = 'wempty';
+    e.textContent = wardrobe.loaded ? 'no clothes yet' : 'loading…';
+    wardGridEl.appendChild(e);
+    return;
+  }
+  for (const gm of wardrobe.list){
+    const el = document.createElement('div');
+    el.className = 'wg' + (gm.worn ? ' on' : '');
+    const c = document.createElement('canvas');
+    const k = Math.min(1, 160 / Math.max(gm.w, gm.h));
+    c.width  = Math.max(1, Math.round(gm.w * k));
+    c.height = Math.max(1, Math.round(gm.h * k));
+    c.getContext('2d').drawImage(gm.img, 0, 0, c.width, c.height);
+    const n = document.createElement('span');
+    n.className = 'wn';
+    n.textContent = gm.name;
+    el.append(c, n);
+    wardGridEl.appendChild(el);
+    const item = { name: 'WEAR ' + gm.name, draggable: false, press(){
+      gm.worn = !gm.worn;
+      el.classList.toggle('on', gm.worn);
+      actionFlash((gm.worn ? 'ON · ' : 'OFF · ') + gm.name.toUpperCase());
+      paintFitStat();
+    } };
+    ward.tiles.push({ gm, el, item, box: null });
+  }
+}
+
+function toggleWard(){
+  if (ward.open){ closeWard(); return; }
+  ward.open = true;
+  renderWard();
+  wardEl.classList.add('open');
+  placeWard();
+  actionFlash('WARDROBE');
+  if (!wardrobe.loaded) loadWardrobe();     // the list arrives → loadWardrobe renders the card again
+}
+
+function closeWard(){
+  if (!ward.open) return;
+  ward.open = false;
+  wardEl.classList.remove('open');
+  actionFlash('WARDROBE OFF');
+}
+
+// the card hangs to the left of Fitter's column: its right edge a gap away from the column, its
+// middle level with the column's middle
+function placeWard(){
+  if (!ward.open) return;
+  ward.s = 1;
+  measureWard();                            // so the card's own half-size is known
+  if (fitter.x != null){
+    ward.x = fitter.x - fitter.rw * fitter.s - 16 - ward.rw;
+    ward.y = fitter.y;
+  }
+  applyHud(ward);
+  measureWard();                            // the tiles are measured at the spot it now sits
+}
+
+// the card's own box and one box per tile, so a pinch can press a tile
+function measureWard(){
+  if (!ward.open) return;
+  applyHud(ward);
+  const wr = boxOf(wardEl);
+  ward.rw = Math.max(20, wr.width  / 2);
+  ward.rh = Math.max(20, wr.height / 2);
+  ward.marginX = Math.min(ward.rw, S.w / 2);
+  ward.marginY = Math.min(ward.rh, S.h / 2);
+  const cx = wr.left + wr.width / 2, cy = wr.top + wr.height / 2;
+  for (const t of ward.tiles){
+    const b = boxOf(t.el);
+    t.box = { dx: b.left + b.width / 2 - cx, dy: b.top + b.height / 2 - cy,
+              rw: Math.max(12, b.width / 2), rh: Math.max(10, b.height / 2) };
+  }
+  clampItem(ward, ward.marginX, ward.marginY);
+}
+
 function drawGarments(now){
   if (!wardrobe.list.length) return;
   const lm = fitter.pts;
@@ -1127,6 +1266,7 @@ function drawGarments(now){
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   for (const gm of wardrobe.list){
+    if (!gm.worn) continue;                        // taken off in the wardrobe card
     const adj = gm.adjust;
     ctx.globalAlpha = alpha * gm.opacity;
     for (const p of gm.panels){
@@ -1255,6 +1395,7 @@ function clampHud(){
   const m = uiMargins();
   for (const it of hud.items) clampItem(it, m.mx, m.my);
   if (panel.open) clampItem(panel, Math.max(panel.marginX, m.mx), Math.max(panel.marginY, m.my));
+  if (ward.open)  clampItem(ward,  Math.max(ward.marginX,  m.mx), Math.max(ward.marginY,  m.my));
   if (lib.open){ const lm = marginOf(lib); clampItem(lib, lm.mx, lm.my); }
 }
 
@@ -1312,10 +1453,14 @@ const SIZE_PAD = 24;      // px of slack around the item for the second pinching
 // items, then the panel itself
 function hudTargets(){
   const out = [];
-  // Fitter's X sits inside Fitter's column, so it is checked before everything else
+  // Fitter's X and wardrobe button sit inside Fitter's column, so they are checked before
+  // everything else
   if (fitter.open && fitter.xb)
     out.push({ x: fitter.x + fitter.xb.dx * fitter.s, y: fitter.y + fitter.xb.dy * fitter.s,
                rw: fitter.xb.rw * fitter.s, rh: fitter.xb.rh * fitter.s, item: fitX });
+  if (fitter.open && fitter.wb)
+    out.push({ x: fitter.x + fitter.wb.dx * fitter.s, y: fitter.y + fitter.wb.dy * fitter.s,
+               rw: fitter.wb.rw * fitter.s, rh: fitter.wb.rh * fitter.s, item: fitWard });
   // the library's X sits inside the library's own box, so it is checked before everything else
   if (lib.open && lib.xb)
     out.push({ x: lib.x + lib.xb.dx * lib.s, y: lib.y + lib.xb.dy * lib.s,
@@ -1325,6 +1470,10 @@ function hudTargets(){
   if (lib.open && lib.xb && !libHeld()) for (const a of LIB_APPS) if (a.box)
     out.push({ x: lib.x + a.box.dx * lib.s, y: lib.y + a.box.dy * lib.s,
                rw: a.box.rw * lib.s, rh: a.box.rh * lib.s, item: a.item });
+  // the wardrobe's garment tiles, checked early too so a tile always wins inside the card
+  if (ward.open) for (const t of ward.tiles) if (t.box)
+    out.push({ x: ward.x + t.box.dx, y: ward.y + t.box.dy,
+               rw: t.box.rw, rh: t.box.rh, item: t.item });
   if (panel.open){
     for (const r of ROWS) if (r.box)
       out.push({ x: panel.x + r.box.dx, y: panel.y + r.box.dy, rw: r.box.rw, rh: r.box.rh, item: r });
@@ -1336,6 +1485,7 @@ function hudTargets(){
   if (panel.open) out.push({ x: panel.x, y: panel.y, rw: panel.rw, rh: panel.rh, item: panel });
   if (sched.open) out.push({ x: sched.x, y: sched.y, rw: sched.rw, rh: sched.rh, item: sched });
   if (lib.open)   out.push({ x: lib.x,   y: lib.y,   rw: lib.rw * lib.s, rh: lib.rh * lib.s, item: lib });
+  if (ward.open)  out.push({ x: ward.x,  y: ward.y,  rw: ward.rw, rh: ward.rh, item: ward });
   return out;
 }
 
