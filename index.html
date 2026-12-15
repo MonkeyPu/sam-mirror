@@ -184,7 +184,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v41</span></div>
+  <div id="mark">SAM<span id="ver">v42</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -590,12 +590,11 @@ const LIB_ABORT   = 2500;   // ms hands apart with nothing big drawn: the half-m
 const LIB_COOL    = 900;    // ms after opening before the gesture may open it again
 
 const libEl = document.getElementById('lib');
-/* the box is a pinch target like the schedule card: a fresh pinch on it closes it, holding
-   that pinch drags it, and it keeps its size */
+/* the box is a pinch target: a pinch on it can be held to drag it, but it never closes on a
+   pinch inside itself — a fresh pinch anywhere OUTSIDE its box closes it (see updateHud) */
 const lib = {
   el: libEl, name: 'LIBRARY', x: null, y: null, s: 1, rw: 0, rh: 0, open: false,
   scalable: false, pressOnRelease: true, openedAt: -1e9, marginX: 0, marginY: 0,
-  press(){ closeLib(); },
 };
 const libG = { armed: false, still: 0, seen: 0, apart: 0, box: null, last: null, dbg: null };  // the gesture being drawn
 
@@ -642,6 +641,12 @@ function finishLib(now){
 
 function updateLibrary(live, now){
   const G = libG;
+  // while the library is open the gesture is dead: drawing another rectangle would only move
+  // it around, so a half-made gesture is dropped and nothing arms
+  if (lib.open){
+    if (G.armed){ G.armed = false; G.box = null; G.last = null; }
+    return;
+  }
   const two = live.length === 2 && !hud.grab && !hud.size;   // hands busy with an item are not drawing
 
   if (two){
@@ -1028,10 +1033,13 @@ function updateHud(now, dt){
     if (r >= PINCH_ON) continue;                            // not pinching
     const p = pinchTips(t);
     const hit = targetAt(targets, p);
+    // the library closes on a fresh pinch anywhere OUTSIDE its own box; a pinch inside it is
+    // free to drag it. It opens under fingers that may still be pinching, so only a pinch
+    // that began after it appeared counts
+    if (lib.open && hit !== lib && (hud.pinchAt.get(t.idx) ?? -1e9) > lib.openedAt + 60){
+      closeLib(); continue;
+    }
     if (!hit) continue;                                     // pinched empty stage: nothing
-    // the library opens under fingers that are still pinching, so it may only be closed by a
-    // pinch that began after it appeared
-    if (hit === lib && !((hud.pinchAt.get(t.idx) ?? -1e9) > lib.openedAt + 60)) continue;
     // remember where on the element the fingers landed, so the drag keeps that point
     // under the pinch instead of floating the element somewhere near the hand
     hud.holds.set(t.idx, { item: hit, since: now });
