@@ -14,6 +14,12 @@
     --ink-soft:rgba(105,242,255,.35);
     --hot:#FFFFFF;
     --font: ui-rounded, -apple-system, "SF Pro Rounded", "Helvetica Neue", system-ui, sans-serif;
+    /* v46 visibility pass: every neon element now carries a hard black outline, or sits black
+       with a neon outline, so it still reads over a bright reflection */
+    --lime:#B4FF3C;        /* Fitter's own neon */
+    --ol:
+      0 0 3px #000, 1.5px 0 0 #000, -1.5px 0 0 #000, 0 1.5px 0 #000, 0 -1.5px 0 #000,
+      1.5px 1.5px 0 #000, -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000;
     --sw:100vw;--sh:100vh;   /* the stage's own size, set in resize(); the mirror turns it 90° */
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -41,16 +47,16 @@
   #clock{
     position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:22px;
     font-weight:200;line-height:.95;letter-spacing:.02em;
-    color:var(--ink);text-shadow:0 0 18px rgba(105,242,255,.55),0 0 44px rgba(105,242,255,.3);
-    opacity:.92;transition:opacity .3s;
+    color:var(--ink);text-shadow:var(--ol),0 0 20px rgba(105,242,255,.8),0 0 46px rgba(105,242,255,.45);
+    opacity:1;transition:opacity .3s;
   }
   #clock .t{font-size:clamp(38px,calc(var(--sw) * .07),74px);font-variant-numeric:tabular-nums}
-  #clock .d{font-size:clamp(11px,calc(var(--sw) * .015),15px);letter-spacing:.26em;text-transform:uppercase;opacity:.6;margin-top:6px}
+  #clock .d{font-size:clamp(11px,calc(var(--sw) * .015),15px);letter-spacing:.26em;text-transform:uppercase;opacity:.95;margin-top:6px;text-shadow:var(--ol)}
 
   #mark{
     position:absolute;right:22px;top:calc(env(safe-area-inset-top) + 20px);
-    font-size:12px;letter-spacing:.42em;color:var(--ink);opacity:.55;
-    text-shadow:0 0 14px var(--ink-soft);
+    font-size:12px;letter-spacing:.42em;color:var(--ink);opacity:1;
+    text-shadow:var(--ol),0 0 14px var(--ink-soft);
   }
   #mark #ver{margin-left:8px;letter-spacing:.12em;font-size:11px;opacity:.75}
 
@@ -61,9 +67,9 @@
   #gear,#schedbtn{
     position:absolute;top:calc(var(--sh) * .12 + 34px);
     width:44px;height:44px;display:grid;place-items:center;border-radius:50%;
-    border:1px solid rgba(105,242,255,.42);background:rgba(105,242,255,.06);
-    box-shadow:0 0 14px rgba(105,242,255,.18);
-    color:var(--ink);opacity:.78;filter:drop-shadow(0 0 10px rgba(105,242,255,.45));
+    border:1.5px solid rgba(105,242,255,.9);background:rgba(0,0,0,.75);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 18px rgba(105,242,255,.35),inset 0 0 14px rgba(105,242,255,.1);
+    color:var(--ink);opacity:1;filter:drop-shadow(0 0 8px rgba(105,242,255,.65));
     transition:opacity .2s ease,background .2s ease,box-shadow .2s ease,border-color .2s ease;
   }
   #gear{right:calc(var(--sw) * .12 + 6px)}
@@ -78,32 +84,33 @@
   #schedbtn .ring{position:absolute;left:-5px;top:-5px;width:60px;height:60px;
     transform:rotate(-90deg);pointer-events:none}
   #schedbtn .ring circle{fill:none;stroke-width:2.5;stroke-linecap:round}
-  #schedbtn .ring .trk{stroke:rgba(105,242,255,.16)}
-  #schedbtn .ring .prg{stroke:var(--ink);filter:drop-shadow(0 0 6px rgba(105,242,255,.85));
+  #schedbtn .ring .trk{stroke:rgba(0,0,0,.8)}
+  #schedbtn .ring .prg{stroke:var(--ink);filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 7px rgba(105,242,255,.95));
     transition:stroke-dashoffset .9s linear}
   #schedLeft{font-size:10px;font-weight:600;line-height:1;letter-spacing:.02em;
-    font-variant-numeric:tabular-nums;color:var(--ink);text-shadow:0 0 10px rgba(105,242,255,.6)}
+    font-variant-numeric:tabular-nums;color:#fff;text-shadow:var(--ol)}
   #schedbtn.on #schedLeft{color:#fff}
   /* the button lights up while its card is open */
   #schedbtn.on{
-    opacity:1;color:#fff;background:rgba(105,242,255,.18);
-    border-color:rgba(105,242,255,.95);
-    box-shadow:0 0 22px rgba(105,242,255,.4),inset 0 0 18px rgba(105,242,255,.16);
+    opacity:1;color:#fff;background:rgba(105,242,255,.3);
+    border-color:rgba(105,242,255,1);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 26px rgba(105,242,255,.6),inset 0 0 20px rgba(105,242,255,.25);
   }
 
   /* today's timetable, hung under its button — same glass as the settings panel */
   #sched{
     position:absolute;z-index:2;display:none;
     width:clamp(250px, calc(var(--sw) * .34), 420px);padding:16px 18px 14px;border-radius:26px;
-    background:rgba(3,9,13,.62);border:1px solid rgba(105,242,255,.22);
+    background:rgba(0,0,0,.82);border:1.5px solid rgba(105,242,255,.8);
     box-shadow:0 0 34px rgba(105,242,255,.16),inset 0 0 30px rgba(105,242,255,.05);
     -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
     color:#fff;
   }
   #sched.open{display:block}
   #sched .sh{display:flex;justify-content:space-between;align-items:baseline;
-    font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--ink);opacity:.75;
-    padding-bottom:9px;margin-bottom:7px;border-bottom:2px solid rgba(105,242,255,.55)}
+    font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--ink);opacity:1;
+    padding-bottom:9px;margin-bottom:7px;border-bottom:2px solid rgba(105,242,255,.8);
+    text-shadow:var(--ol)}
   /* the day strip — Timeline's DayStrip in the mirror's blue on dark: hour gutter and one
      column of flush blocks as tall as they last. No "now" bar — it lives at home, not in school */
   #sched .strip{display:grid;grid-template-columns:40px 1fr;
@@ -111,7 +118,7 @@
   #sched .hrs{position:relative;border-right:2px solid rgba(105,242,255,.55)}
   #sched .hrs span{position:absolute;right:6px;transform:translateY(-50%);
     font-size:9px;font-weight:500;letter-spacing:.06em;font-variant-numeric:tabular-nums;
-    color:rgba(160,245,255,.55)}
+    color:rgba(215,253,255,.95);text-shadow:var(--ol)}
   #sched .col{position:relative;display:flex;flex-direction:column;min-width:0}
   #sched .sb{display:flex;align-items:center;gap:8px;min-height:0;overflow:hidden;
     padding:0 9px;border-top:2px solid rgba(140,246,255,.9);
@@ -124,8 +131,8 @@
      box is the rectangle the hands drew, so openLib() sets its size and its spot inline */
   #lib{
     position:absolute;z-index:2;display:none;border-radius:26px;
-    background:rgba(3,9,13,.62);border:1px solid rgba(105,242,255,.26);
-    box-shadow:0 0 34px rgba(105,242,255,.16),inset 0 0 30px rgba(105,242,255,.05);
+    background:rgba(0,0,0,.82);border:1.5px solid rgba(105,242,255,.85);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 34px rgba(105,242,255,.28),inset 0 0 30px rgba(105,242,255,.07);
     -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
   }
   #lib.open{display:block}
@@ -133,48 +140,84 @@
   #libx{
     position:absolute;left:14px;top:14px;width:44px;height:44px;border-radius:50%;
     display:grid;place-items:center;
-    border:1px solid rgba(105,242,255,.42);background:rgba(105,242,255,.06);
-    box-shadow:0 0 14px rgba(105,242,255,.18);
-    color:var(--ink);opacity:.8;filter:drop-shadow(0 0 10px rgba(105,242,255,.45));
+    border:1.5px solid rgba(105,242,255,.9);background:rgba(0,0,0,.78);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 16px rgba(105,242,255,.35);
+    color:var(--ink);opacity:1;filter:drop-shadow(0 0 8px rgba(105,242,255,.65));
   }
   #libx svg{width:18px;height:18px;display:block}
+  /* the apps the library holds: one tile each, icon over its name. Only Fitter lives here so
+     far, in its own neon so it reads as a different app from the mirror's blue */
+  #libapps{position:absolute;left:14px;top:74px;right:14px;bottom:14px;display:flex;
+    flex-wrap:wrap;gap:16px;align-content:flex-start}
+  #libapps .app{
+    width:clamp(72px, 12vmin, 104px);display:flex;flex-direction:column;align-items:center;gap:8px;
+    padding:12px 8px 10px;border-radius:20px;
+    border:1.5px solid rgba(180,255,60,.9);background:rgba(0,0,0,.8);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 22px rgba(180,255,60,.32),inset 0 0 16px rgba(180,255,60,.08);
+    color:var(--lime);
+  }
+  #libapps .app svg{width:38px;height:38px;display:block;
+    filter:drop-shadow(0 0 8px rgba(180,255,60,.75))}
+  #libapps .an{font-size:9.5px;letter-spacing:.2em;font-weight:700;color:var(--lime);
+    text-shadow:var(--ol)}
+
+  /* FITTER — the first app: a see-through glass frame over the mirror. It reads the body with
+     MediaPipe's pose model and draws the skeleton on the HUD canvas, so the bones land on the
+     person in the glass. Its X in the top-right corner is the only thing that closes it */
+  #fitter{
+    position:absolute;z-index:2;display:none;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:clamp(300px, calc(var(--sw) * .46), 620px);
+    height:clamp(320px, calc(var(--sh) * .78), 820px);
+    border-radius:30px;background:rgba(0,0,0,.2);
+    border:1.5px solid rgba(180,255,60,.9);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 30px rgba(180,255,60,.28),
+      inset 0 0 40px rgba(180,255,60,.07);
+  }
+  #fitter.open{display:block}
+  #fithead{position:absolute;left:20px;top:16px;right:76px;display:flex;align-items:baseline;gap:12px}
+  #fithead .fn{font-size:13px;font-weight:700;letter-spacing:.34em;color:var(--lime);
+    text-shadow:var(--ol),0 0 16px rgba(180,255,60,.75)}
+  #fitstat{font-size:10px;letter-spacing:.18em;text-transform:uppercase;
+    color:rgba(232,255,214,.97);text-shadow:var(--ol)}
+  #fitx{
+    position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:50%;
+    display:grid;place-items:center;
+    border:1.5px solid rgba(180,255,60,.9);background:rgba(0,0,0,.8);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 16px rgba(180,255,60,.35);
+    color:var(--lime);filter:drop-shadow(0 0 8px rgba(180,255,60,.7));
+  }
+  #fitx svg{width:18px;height:18px;display:block}
 
   /* the card is a plain timetable — classes and their times, nothing that follows the clock */
   #panel{
     position:absolute;z-index:3;padding:14px 14px 16px;border-radius:28px;
     --opt:clamp(56px, calc(var(--sw) * .13), 84px);
-    background:rgba(3,9,13,.6);border:1px solid rgba(105,242,255,.22);
-    box-shadow:0 0 34px rgba(105,242,255,.16),inset 0 0 30px rgba(105,242,255,.05);
+    background:rgba(0,0,0,.82);border:1.5px solid rgba(105,242,255,.85);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 34px rgba(105,242,255,.28),inset 0 0 30px rgba(105,242,255,.07);
     -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
     display:none;
     grid-template-columns:repeat(5, var(--opt));gap:clamp(8px, calc(var(--sw) * .016), 14px);
   }
   #panel.open{display:grid}
-  #panel .ph{font-size:9.5px;letter-spacing:.36em;color:var(--ink);opacity:.6;
+  #panel .ph{font-size:9.5px;letter-spacing:.36em;color:var(--ink);opacity:1;text-shadow:var(--ol);
     text-align:center;grid-column:1 / -1;margin-bottom:2px}
   /* one round row per option: press it with a pinch, it lights when the switch is on */
   #panel .opt{
     width:var(--opt);height:var(--opt);border-radius:50%;padding:8px;
     display:grid;place-items:center;text-align:center;line-height:1.3;
     font-size:clamp(8px, calc(var(--sw) * .0115), 10px);letter-spacing:.14em;
-    border:1px solid rgba(105,242,255,.3);color:rgba(255,255,255,.6);
-    background:rgba(105,242,255,.03);
+    border:1.5px solid rgba(105,242,255,.6);color:rgba(236,254,255,.92);
+    background:rgba(0,0,0,.65);text-shadow:var(--ol);
+    box-shadow:0 0 0 2px rgba(0,0,0,.75),inset 0 0 12px rgba(105,242,255,.06);
     transition:background .2s ease,color .2s ease,box-shadow .2s ease,border-color .2s ease;
   }
-  #panel .opt.on{background:rgba(105,242,255,.16);border-color:rgba(105,242,255,.9);
-    color:#fff;text-shadow:0 0 12px rgba(105,242,255,.7);
-    box-shadow:0 0 22px rgba(105,242,255,.4),inset 0 0 18px rgba(105,242,255,.16)}
-  /* TEMP friction slider: one full-width row, the fill is the value (see FRIC_MIN / FRIC_MAX) */
-  #panel .opt.slide{grid-column:1 / -1;position:relative;overflow:hidden;display:block;
-    width:auto;height:28px;padding:0;border-radius:14px;line-height:28px}
-  #panel .opt.slide .fill{position:absolute;left:0;top:0;bottom:0;width:0;
-    background:rgba(105,242,255,.28);border-right:1px solid rgba(105,242,255,.85)}
-  #panel .opt.slide .lab{position:relative;font-variant-numeric:tabular-nums}
-
+  #panel .opt.on{background:rgba(105,242,255,.3);border-color:rgba(105,242,255,1);
+    color:#fff;text-shadow:var(--ol),0 0 14px rgba(105,242,255,.9);
+    box-shadow:0 0 0 2px rgba(0,0,0,.75),0 0 24px rgba(105,242,255,.55),inset 0 0 18px rgba(105,242,255,.2)}
   #stats{
     position:absolute;left:22px;bottom:calc(env(safe-area-inset-bottom) + 78px);
     font-size:11px;line-height:1.7;letter-spacing:.14em;text-transform:uppercase;
-    color:rgba(160,245,255,.6);white-space:pre;display:none;
+    color:rgba(210,252,255,.95);white-space:pre;display:none;text-shadow:var(--ol);
   }
   body.stats #stats{display:block}
 
@@ -199,7 +242,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v45</span></div>
+  <div id="mark">SAM<span id="ver">v46</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -225,7 +268,25 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
       <path d="M6 6l12 12M18 6L6 18"/>
     </svg>
-  </div></div>
+  </div>
+    <div id="libapps">
+      <div class="app" id="app-fitter" title="Fitter">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 2.6 4 5.2l1.7 4.2L8 8.5V21h8V8.5l2.3.9L20 5.2l-5-2.6a3 3 0 0 1-6 0Z"/>
+        </svg>
+        <span class="an">FITTER</span>
+      </div>
+    </div>
+  </div>
+  <div id="fitter">
+    <div id="fithead"><span class="fn">FITTER</span><span id="fitstat">loading body model…</span></div>
+    <div id="fitx" title="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M6 6l12 12M18 6L6 18"/>
+      </svg>
+    </div>
+  </div>
   <div id="panel"><div class="ph">SETTINGS</div></div>
   <div id="stats"></div>
 
@@ -237,7 +298,7 @@
 </div>
 
 <script type="module">
-import { FilesetResolver, HandLandmarker }
+import { FilesetResolver, HandLandmarker, PoseLandmarker }
   from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
 
 const WASM_ROOT  = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
@@ -354,22 +415,8 @@ const ROWS = [
       if (!state.clicks) fx.clicks.length = 0;            // off: drop any ripple still fading
       actionFlash(state.clicks ? 'CLICK ON' : 'CLICK OFF');
     } },
-  /* TEMP — the friction slider: pinch the bar to set THROW_FRICTION and hold the pinch to
-     slide. Delete this row together with FRIC_MIN / slideFriction() and the .slide CSS once
-     the number is chosen. */
-  { name:'FRIC', label:'FRIC', slider:true, get: () => THROW_FRICTION },
 ];
 
-const FRIC_MIN = 0.80, FRIC_MAX = 0.995;        // TEMP slider range for THROW_FRICTION
-
-// TEMP: the pinch point's x across the slider row sets the friction
-function slideFriction(row, hand){
-  if (!row.box) return;
-  const p = pinchTips(hand);
-  const left = panel.x + row.box.dx - row.box.rw, w = row.box.rw * 2 || 1;
-  THROW_FRICTION = FRIC_MIN + clamp01((p.x - left) / w) * (FRIC_MAX - FRIC_MIN);
-  refreshRows();
-}
 
 const panelEl = document.getElementById('panel');
 const schedBtnEl = document.getElementById('schedbtn');
@@ -401,27 +448,15 @@ const panel = {
 };
 for (const r of ROWS){
   const el = document.createElement('div');
-  el.className = 'opt' + (r.slider ? ' slide' : '');
-  if (r.slider){
-    el.innerHTML = '<span class="fill"></span><span class="lab"></span>';
-    r.fill = el.querySelector('.fill'); r.lab = el.querySelector('.lab');
-  } else el.textContent = r.label;
+  el.className = 'opt';
+  el.textContent = r.label;
   panelEl.appendChild(el);
   r.el = el; r.box = null; r.scalable = false; r.draggable = false;
-  r.press = r.slider
-    ? hand => { slideFriction(r, hand); actionFlash('FRICTION ' + THROW_FRICTION.toFixed(3), 900); }
-    : hand => { r.run(hand); refreshRows(); };
+  r.press = hand => { r.run(hand); refreshRows(); };
 }
 
 function refreshRows(){
-  for (const r of ROWS){
-    if (r.slider){
-      r.lab.textContent = 'FRIC ' + THROW_FRICTION.toFixed(3);
-      r.fill.style.width = (100 * (THROW_FRICTION - FRIC_MIN) / (FRIC_MAX - FRIC_MIN)).toFixed(1) + '%';
-      continue;
-    }
-    r.el.classList.toggle('on', !!r.get());
-  }
+  for (const r of ROWS) r.el.classList.toggle('on', !!r.get());
 }
 
 function togglePanel(){
@@ -660,6 +695,11 @@ function openLib(box, now){
   lib.xb = { dx: libXEl.offsetLeft + libXEl.offsetWidth  / 2 - lib.rw,
              dy: libXEl.offsetTop  + libXEl.offsetHeight / 2 - lib.rh,
              rw: libXEl.offsetWidth / 2, rh: libXEl.offsetHeight / 2 };
+  // the app tiles are measured once too: their offsets are inside #libapps, itself inside the box
+  for (const a of LIB_APPS)
+    a.box = { dx: libAppsEl.offsetLeft + a.el.offsetLeft + a.el.offsetWidth  / 2 - lib.rw,
+              dy: libAppsEl.offsetTop  + a.el.offsetTop  + a.el.offsetHeight / 2 - lib.rh,
+              rw: a.el.offsetWidth  / 2, rh: a.el.offsetHeight / 2 };
   const mx = Math.min(lib.rw, S.w / 2), my = Math.min(lib.rh, S.h / 2);   // the whole box stays on the stage
   lib.x = clamp(box.x, mx, Math.max(mx, S.w - mx));
   lib.y = clamp(box.y, my, Math.max(my, S.h - my));
@@ -750,12 +790,180 @@ function drawLibPreview(){
   if (!libG.armed || !b || b.w < 24 || b.h < 24) return;
   const big = b.w >= LIB_MIN_W && b.h >= LIB_MIN_H;
   ctx.save();
-  ctx.strokeStyle = big ? 'rgba(105,242,255,.9)' : 'rgba(105,242,255,.45)';
-  ctx.lineWidth = big ? 2 : 1.5;
   ctx.setLineDash([9, 9]);
-  ctx.shadowColor = 'rgba(105,242,255,.85)';
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(0,0,0,.9)';                        // black outline under the neon
+  ctx.lineWidth = big ? 7 : 5;
+  ctx.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+  ctx.strokeStyle = big ? 'rgba(105,242,255,.95)' : 'rgba(105,242,255,.55)';
+  ctx.lineWidth = big ? 2.5 : 2;
+  ctx.shadowColor = 'rgba(105,242,255,.9)';
   ctx.shadowBlur = 18;
   ctx.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+  ctx.restore();
+}
+
+/* ---------- FITTER: the first app in the library ---------- */
+/* It reads the body with MediaPipe's pose model and draws the 33-point skeleton over the mirror
+   image, so the bones sit on the person looking at the glass. The model loads the first time
+   the app opens and is kept after that. Its frame is a HUD item like the library — drag it,
+   pinch it with a second hand to size it — and the X in its top-right corner closes it. */
+const POSE_MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const POSE_EDGES = [
+  [0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],[9,10],
+  [11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[17,19],
+  [12,14],[14,16],[16,18],[16,20],[16,22],[18,20],
+  [11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[27,31],[29,31],
+  [24,26],[26,28],[28,30],[28,32],[30,32],
+];
+
+const fitterEl  = document.getElementById('fitter');
+const fitXEl    = document.getElementById('fitx');
+const fitStatEl = document.getElementById('fitstat');
+const libAppsEl = document.getElementById('libapps');
+
+const fitter = {
+  el: fitterEl, name: 'FITTER', x: null, y: null, s: 1, rw: 0, rh: 0, open: false,
+  xb: null, pts: null, seen: -1e9, stat: 'loading body model…',
+};
+const fitX = { name: 'FITTER CLOSE', draggable: false, press(){ closeFitter(); } };
+
+// the apps the library holds. One so far: Fitter. Pressing a tile closes the library and opens
+// the app on the stage
+const LIB_APPS = [
+  { el: document.getElementById('app-fitter'),
+    item: { name: 'FITTER APP', draggable: false, press(){ closeLib(); openFitter(); } },
+    box: null },
+];
+
+let pose = null, poseLoading = false, lastPoseTime = -1;
+
+async function startPose(){
+  if (pose || poseLoading) return;
+  poseLoading = true;
+  fitter.stat = 'loading body model…'; paintFitStat();
+  try{
+    const fileset = await FilesetResolver.forVisionTasks(WASM_ROOT);
+    const opts = {
+      baseOptions:{ modelAssetPath: POSE_MODEL, delegate:'GPU' },
+      runningMode:'VIDEO', numPoses:1,
+      minPoseDetectionConfidence:0.5, minPosePresenceConfidence:0.5, minTrackingConfidence:0.5,
+    };
+    try{
+      pose = await PoseLandmarker.createFromOptions(fileset, opts);
+    }catch(e){                                 // older iPads: no GPU delegate
+      console.warn('pose GPU delegate failed, falling back to CPU', e);
+      opts.baseOptions.delegate = 'CPU';
+      pose = await PoseLandmarker.createFromOptions(fileset, opts);
+    }
+    fitter.stat = 'searching for body…';
+  }catch(err){
+    console.error(err);
+    fitter.stat = 'body model failed';
+  }
+  poseLoading = false;
+  paintFitStat();
+}
+
+function paintFitStat(){ if (fitStatEl.textContent !== fitter.stat) fitStatEl.textContent = fitter.stat; }
+
+function openFitter(){
+  if (fitter.open) return;
+  fitter.open = true;
+  fitter.stat = pose ? 'searching for body…' : 'loading body model…';
+  fitterEl.classList.add('open');
+  measureFitter();                             // it has a box only once it is shown
+  paintFitStat();
+  startPose();
+  actionFlash('FITTER');
+}
+
+function closeFitter(){
+  if (!fitter.open) return;
+  fitter.open = false;
+  fitter.pts = null;
+  fitterEl.classList.remove('open');
+  hud.holds.clear();
+  hud.throw = null;
+  actionFlash('FITTER OFF');
+}
+
+// the frame's own centre and half-size, and where its X sits inside it (it scales with the frame)
+function measureFitter(){
+  fitterEl.style.left = ''; fitterEl.style.top = '';
+  fitterEl.style.right = ''; fitterEl.style.bottom = '';
+  fitterEl.style.transform = '';
+  const r = boxOf(fitterEl);
+  fitter.rw = Math.max(20, r.width  / 2);
+  fitter.rh = Math.max(20, r.height / 2);
+  fitter.x = r.left + r.width  / 2;
+  fitter.y = r.top  + r.height / 2;
+  fitter.s = 1;
+  fitterEl.style.right = 'auto';
+  fitterEl.style.bottom = 'auto';
+  fitterEl.style.transformOrigin = '50% 50%';
+  fitter.xb = { dx: fitXEl.offsetLeft + fitXEl.offsetWidth  / 2 - fitter.rw,
+                dy: fitXEl.offsetTop  + fitXEl.offsetHeight / 2 - fitter.rh,
+                rw: fitXEl.offsetWidth / 2, rh: fitXEl.offsetHeight / 2 };
+  const m = marginOf(fitter);
+  fitter.x = clamp(fitter.x, m.mx, Math.max(m.mx, S.w - m.mx));
+  fitter.y = clamp(fitter.y, m.my, Math.max(m.my, S.h - m.my));
+  applyHud(fitter);
+}
+
+// one pose result per video frame: its first (and only) body, or nothing
+function updatePose(res, now){
+  const lm = res?.landmarks?.[0] || null;
+  fitter.pts = lm;
+  if (lm){
+    fitter.seen = now;
+    let n = 0;
+    for (const p of lm) if ((p.visibility ?? 1) > 0.5) n++;
+    fitter.stat = 'body tracked · ' + n + ' points';
+  } else fitter.stat = 'searching for body…';
+  paintFitStat();
+}
+
+function drawPose(now){
+  const lm = fitter.pts;
+  if (!lm) return;
+  const alpha = Math.max(0, Math.min(1, 1 - (now - fitter.seen) / 450));
+  if (alpha <= 0.01) return;
+  const pts = lm.map(p => project(p.x, p.y));
+  const vis = lm.map(p => (p.visibility ?? 1) > 0.4);
+  const unit = Math.max(1, Math.min(S.w, S.h) / 760);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // the bones: black outline first, neon lime over it — it reads over a bright reflection
+  for (const pass of [[9, 'rgba(0,0,0,.9)', 0], [4.2, '#B4FF3C', 22]]){
+    ctx.strokeStyle = pass[1];
+    ctx.lineWidth = pass[0] * unit;
+    ctx.shadowColor = pass[1];
+    ctx.shadowBlur = pass[2] * unit;
+    ctx.beginPath();
+    for (const [a,b] of POSE_EDGES){
+      if (!vis[a] || !vis[b]) continue;
+      ctx.moveTo(pts[a].x, pts[a].y);
+      ctx.lineTo(pts[b].x, pts[b].y);
+    }
+    ctx.stroke();
+  }
+
+  // the joints: a hard black disc with a smaller neon one inside
+  for (let i = 0; i < pts.length; i++){
+    if (!vis[i]) continue;
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(0,0,0,.9)';
+    ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 5.4 * unit, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = i === 0 ? '#FFFFFF' : '#B4FF3C';
+    ctx.shadowColor = '#B4FF3C';
+    ctx.shadowBlur = 14 * unit;
+    ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 3.2 * unit, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -803,7 +1011,7 @@ const THROW_WIN      = 130;                    // ms of travel the throw is meas
 const THROW_MIN      = 170;                    // px/s — a slower release is a plain drop
 const THROW_MAX      = 5200;                   // px/s — a tracking glitch cannot launch the item
 const THROW_BOOST    = 1.45;                   // a flick carries on faster than the hand moved
-let THROW_FRICTION = 0.965;                    // speed kept each 60 fps frame (TEMP: set by the FRIC slider)
+const THROW_FRICTION = 0.995;                  // speed kept each 60 fps frame (v46: fixed at 0.995, the slider is gone)
 
 // each item gets a real centre on the stage instead of a CSS corner, so a grab can move it
 const hud = {
@@ -818,6 +1026,7 @@ const hud = {
     // the schedule card toggles on RELEASE, so a pinch held on the button becomes a drag of
     // it instead of flipping the card
     { el: schedBtnEl, name: 'SCHEDULE', pressOnRelease: true, press(){ toggleSched(); } },
+    fitter,                    // the Fitter frame: it drags and sizes like every other HUD item
   ],
 };
 
@@ -836,7 +1045,7 @@ function boxOf(el){
   return { left:wh - r.bottom, top:r.left, width:r.height, height:r.width };
 }
 
-const SCHED_GAP = 20;      // px between the clock's right edge and the schedule button
+const SCHED_GAP = 44;      // px between the clock's right edge and the schedule button (v46: 20 sat inside the clock's glow)
 function measureHud(){
   hud.throw = null;               // a coasting item stops when the HUD is laid out afresh
   // put every element back where the stylesheet lays it out before reading, so a flip of the
@@ -879,7 +1088,8 @@ function clampHud(){
 // how far in from the stage edge an item's centre must stay: its own half-size, so the whole
 // item stays on the stage. The library's grows with its scale; the panel carries its own
 function marginOf(it){
-  if (it === lib) return { mx: Math.min(lib.rw * lib.s, S.w / 2), my: Math.min(lib.rh * lib.s, S.h / 2) };
+  if (it === lib || it === fitter)
+    return { mx: Math.min(it.rw * it.s, S.w / 2), my: Math.min(it.rh * it.s, S.h / 2) };
   const um = uiMargins();
   return { mx: it.marginX ?? um.mx, my: it.marginY ?? um.my };
 }
@@ -929,15 +1139,26 @@ const SIZE_PAD = 24;      // px of slack around the item for the second pinching
 // items, then the panel itself
 function hudTargets(){
   const out = [];
+  // Fitter's X sits inside Fitter's frame, so it is checked before everything else
+  if (fitter.open && fitter.xb)
+    out.push({ x: fitter.x + fitter.xb.dx * fitter.s, y: fitter.y + fitter.xb.dy * fitter.s,
+               rw: fitter.xb.rw * fitter.s, rh: fitter.xb.rh * fitter.s, item: fitX });
   // the library's X sits inside the library's own box, so it is checked before everything else
   if (lib.open && lib.xb)
     out.push({ x: lib.x + lib.xb.dx * lib.s, y: lib.y + lib.xb.dy * lib.s,
                rw: lib.xb.rw * lib.s, rh: lib.xb.rh * lib.s, item: libX });
+  // the app tiles inside the library
+  if (lib.open && lib.xb) for (const a of LIB_APPS) if (a.box)
+    out.push({ x: lib.x + a.box.dx * lib.s, y: lib.y + a.box.dy * lib.s,
+               rw: a.box.rw * lib.s, rh: a.box.rh * lib.s, item: a.item });
   if (panel.open){
     for (const r of ROWS) if (r.box)
       out.push({ x: panel.x + r.box.dx, y: panel.y + r.box.dy, rw: r.box.rw, rh: r.box.rh, item: r });
   }
-  for (const it of hud.items) out.push({ x: it.x, y: it.y, rw: it.rw * it.s, rh: it.rh * it.s, item: it });
+  for (const it of hud.items){
+    if (it === fitter && !fitter.open) continue;      // a closed app is not on the stage
+    out.push({ x: it.x, y: it.y, rw: it.rw * it.s, rh: it.rh * it.s, item: it });
+  }
   if (panel.open) out.push({ x: panel.x, y: panel.y, rw: panel.rw, rh: panel.rh, item: panel });
   if (sched.open) out.push({ x: sched.x, y: sched.y, rw: sched.rw, rh: sched.rh, item: sched });
   if (lib.open)   out.push({ x: lib.x,   y: lib.y,   rw: lib.rw * lib.s, rh: lib.rh * lib.s, item: lib });
@@ -1089,8 +1310,6 @@ function updateHud(now, dt){
       if (r > GRAB_OFF){                                    // opened out: the press is over
         if (h.item.pressOnRelease) firePress(h.item, t, now);
         hud.holds.delete(t.idx);
-      } else if (h.item.slider){                            // TEMP: hold the pinch and slide
-        slideFriction(h.item, t);
       } else if (!hud.grab && now - h.since >= (h.item.holdMs ?? HOLD_MS) && h.item.draggable !== false){
         const p = pinchTips(t);
         // the fingers have to still be on the element for the press to become a drag
@@ -1412,16 +1631,20 @@ function drawHand(track, now){
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // bones
-  ctx.strokeStyle = '#69F2FF';
-  ctx.shadowColor = 'rgba(105,242,255,1)';
-  ctx.shadowBlur = 28 * unit;
-  ctx.lineWidth = 5 * unit;
+  // bones: a black pass first, then the neon over it, so the hand reads against a bright room
   ctx.beginPath();
   for (const [a,b] of HAND_CONNECTIONS){
     ctx.moveTo(pts[a].x, pts[a].y);
     ctx.lineTo(pts[b].x, pts[b].y);
   }
+  ctx.strokeStyle = 'rgba(0,0,0,.88)';
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 10 * unit;
+  ctx.stroke();
+  ctx.strokeStyle = '#69F2FF';
+  ctx.shadowColor = 'rgba(105,242,255,1)';
+  ctx.shadowBlur = 28 * unit;
+  ctx.lineWidth = 5 * unit;
   ctx.stroke();
 
   // joints
@@ -1536,6 +1759,11 @@ function drawToast(now){
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `500 ${Math.round(14 * unit)}px ui-rounded, -apple-system, system-ui, sans-serif`;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 7 * unit;
+  ctx.strokeStyle = 'rgba(0,0,0,.92)';                       // black outline round the toast
+  ctx.shadowBlur = 0;
+  ctx.strokeText(flash.msg, S.w / 2, S.h - Math.max(120, S.h * 0.18));
   ctx.fillStyle = '#FFFFFF';
   ctx.shadowColor = 'rgba(105,242,255,.95)';
   ctx.shadowBlur = 26 * unit;
@@ -1551,6 +1779,7 @@ function draw(now){
   drawClicks(now);
   if (state.skeleton) for (const t of state.hands) drawHand(t, now);
   if (state.dist) for (const t of state.hands) drawDistLine(t, now);
+  if (fitter.open) drawPose(now);
   drawToast(now);
   drawHudGrab(now);
   drawLibPreview();
@@ -1580,6 +1809,13 @@ function tick(now){
       updateHands(landmarker.detectForVideo(video, now), now);
     }catch(err){ console.warn('detect failed', err); }
     state.detectMs = performance.now() - t0;
+  }
+
+  // Fitter's pose model runs only while its frame is open
+  if (fitter.open && pose && video.readyState >= 2 && video.currentTime !== lastPoseTime){
+    lastPoseTime = video.currentTime;
+    try{ updatePose(pose.detectForVideo(video, now), now); }
+    catch(err){ console.warn('pose detect failed', err); }
   }
 
   draw(now);
