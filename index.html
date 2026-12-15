@@ -281,7 +281,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v2.2</span></div>
+  <div id="mark">SAM<span id="ver">v2.3</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -372,6 +372,7 @@ const state = {
   camRot: false,        // the camera turns 90° with the HUD (CAM 90 row) instead of standing upright
   hudVertical: false,   // the HUD stands vertical (stage turned 90°) — off (the default, v37) = the regular horizontal one
   flipped: true,        // mirror image, always true for now
+  fric: 'HIGH',         // throw friction mode: HIGH (0.995) / MEDIUM / LOW (FRIC rows)
   tracking: true,       // false while the L-flick gesture has switched the hands off
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh}
   fps: 0, detectMs: 0, handsSeen: 0,
@@ -464,7 +465,17 @@ const ROWS = [
       if (!state.clicks) fx.clicks.length = 0;            // off: drop any ripple still fading
       actionFlash(state.clicks ? 'CLICK ON' : 'CLICK OFF');
     } },
+  { name:'FRIC HI', label:'FRIC HI', get: () => state.fric === 'HIGH', run(){ setFriction('HIGH'); } },
+  { name:'FRIC MED', label:'FRIC MED', get: () => state.fric === 'MEDIUM', run(){ setFriction('MEDIUM'); } },
+  { name:'FRIC LO', label:'FRIC LO', get: () => state.fric === 'LOW', run(){ setFriction('LOW'); } },
 ];
+
+// the three friction modes are one choice, so picking one lights that row and clears the others
+function setFriction(mode){
+  state.fric = mode;
+  THROW_FRICTION = FRICTION[mode];
+  actionFlash('FRICTION ' + mode);
+}
 
 
 const panelEl = document.getElementById('panel');
@@ -1388,7 +1399,11 @@ const THROW_WIN      = 130;                    // ms of travel the throw is meas
 const THROW_MIN      = 170;                    // px/s — a slower release is a plain drop
 const THROW_MAX      = 5200;                   // px/s — a tracking glitch cannot launch the item
 const THROW_BOOST    = 1.45;                   // a flick carries on faster than the hand moved
-const THROW_FRICTION = 0.995;                  // speed kept each 60 fps frame (v46: fixed at 0.995, the slider is gone)
+// friction: how quickly a thrown item sheds its speed. The settings panel's three FRIC rows
+// pick a mode — HIGH is the v46 value and the most slippery; each step down keeps less speed
+// per frame, so the item stops sooner. THROW_FRICTION is the live number.
+const FRICTION = { HIGH: 0.995, MEDIUM: 0.985, LOW: 0.97 };
+let THROW_FRICTION = FRICTION.HIGH;             // speed kept each 60 fps frame
 const THROW_BOUNCE   = 0.55;                   // speed kept when a thrown item hits a screen edge (from the gesture build, v71)
 
 // each item gets a real centre on the stage instead of a CSS corner, so a grab can move it
