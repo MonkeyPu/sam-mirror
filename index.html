@@ -281,7 +281,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v2.0</span></div>
+  <div id="mark">SAM<span id="ver">v2.1</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -1888,21 +1888,26 @@ function matchTracks(seen, tracks){
 /* Read from the CAMERA, not the mic. Both hands make an L — index and thumb out, the other
    three folded — and then flick outwards: the two indexes swing round to point away from
    each other (hand A's index away from hand B, hand B's index away from hand A).
-   The L held for L_HOLD_MS arms it; the outward indexes within FLICK_WIN turn tracking off,
-   and the same gesture turns it back on. The hands must come out of the outward pose before
-   it can arm again, and nothing is read for FLICK_LOCK_MS after a toggle.
+   The L held for L_HOLD_MS arms it — the arm then stays live for as long as the L keeps
+   being held with the indexes in — and swinging the two indexes round to point away from
+   each other (each hand's index at its own corner of the glass) for FLICK_MS turns tracking
+   off, and the same gesture turns it back on. The hands must come out of the outward pose
+   before it can arm again, and nothing is read for FLICK_LOCK_MS after a toggle.
    The crossed-hands toggle is gone: it fired while the library's diamond was being drawn. */
-const L_INDEX_OUT = 0.85;    // index tip this far from its knuckle (palm lengths) = index out
-const L_THUMB_OUT = 0.90;    // thumb tip this far from the index knuckle = thumb out
-const L_SPREAD    = 0.45;    // thumb tip ↔ index tip this far apart = not a pinch
-const L_FOLD      = 0.68;    // a finger shorter than this tip-to-knuckle = folded
-const L_HOLD_MS   = 160;     // both hands hold the L this long = the flick is armed
-const FLICK_WIN   = 700;     // ms after the L for the indexes to flick outwards
-const FLICK_OUT   = 0.45;    // how squarely an index must point away from the other hand
-const FLICK_MS    = 110;     // both indexes outwards this long = the toggle
-const FLICK_NEAR  = 1.3;     // the hands must be at least this far apart (palm lengths)
+/* the ratios below are palm lengths (wrist → middle knuckle), measured from experience with
+   MediaPipe's 2D landmarks: an extended index reads ~0.6–0.75, a folded one ~0.2–0.3; a splayed
+   thumb tip sits ~0.45–0.6 off the index knuckle, a tucked one ~0.25 */
+const L_INDEX_OUT = 0.50;    // index tip this far from its knuckle (palm lengths) = index out
+const L_THUMB_OUT = 0.40;    // thumb tip this far from the index knuckle = thumb out
+const L_SPREAD    = 0.35;    // thumb tip ↔ index tip this far apart = not a pinch
+const L_FOLD      = 0.60;    // a finger shorter than this tip-to-knuckle = folded
+const L_HOLD_MS   = 100;     // both hands hold the L this long = the flick is armed
+const FLICK_WIN   = 900;     // ms after the arm was last refreshed for the flick to land
+const FLICK_OUT   = 0.35;    // how squarely an index must point away from the other hand
+const FLICK_MS    = 90;      // both indexes outwards this long = the toggle
+const FLICK_NEAR  = 1.1;     // the hands must be at least this far apart (palm lengths)
 const FLICK_LOCK_MS = 900;   // after a toggle, the gesture is ignored this long
-const flick = { armAt: 0, outSince: 0, lockUntil: 0, dbg: null };
+const flick = { lSince: 0, armedAt: 0, outSince: 0, lockUntil: 0, dbg: null };
 
 function palmCentre(t){
   const p = t.pts;
@@ -1958,29 +1963,33 @@ function setTracking(on, now){
 function trackFlick(now){
   const live = state.hands.filter(t => t.fresh);
   if (live.length < 2 || libG.armed){          // the library's diamond is not this gesture
-    flick.armAt = 0; flick.outSince = 0; flick.dbg = null;
+    flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0; flick.dbg = null;
     return;
   }
   const a = live[0], b = live[1];
   const l = lShape(a) && lShape(b);
   const out = l ? outwardness(a, b) : -1;
-  flick.dbg = { l, armed: !!flick.armAt, out, at: project((a.pts[0].x + b.pts[0].x) / 2,
-                                                          (a.pts[0].y + b.pts[0].y) / 2) };
+  flick.dbg = { l, armed: !!flick.armedAt, out, at: project((a.pts[0].x + b.pts[0].x) / 2,
+                                                           (a.pts[0].y + b.pts[0].y) / 2) };
 
-  if (!l){ flick.armAt = 0; flick.outSince = 0; return; }
+  if (!l){ flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0; return; }
   if (out < FLICK_OUT){                        // the L is held, the indexes still in
     flick.outSince = 0;
-    if (!flick.armAt) flick.armAt = now;
+    if (!flick.lSince) flick.lSince = now;
+    // once the L has been held long enough it stays armed for as long as it keeps being held,
+    // so the flick can come whenever the wrists are ready
+    if (now - flick.lSince >= L_HOLD_MS) flick.armedAt = now;
     return;
   }
-  if (!flick.armAt) return;                    // indexes out with no L before them: not a flick
-  if (now - flick.armAt < L_HOLD_MS) return;   // the L was never held
-  if (now - flick.armAt > FLICK_WIN){ flick.armAt = 0; return; }   // too slow — dropped
+  if (!flick.armedAt) return;                  // indexes out with no L before them: not a flick
+  if (now - flick.armedAt > FLICK_WIN){        // the arm went stale — start over
+    flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0; return;
+  }
   if (now < flick.lockUntil) return;
   if (!flick.outSince) flick.outSince = now;
   if (now - flick.outSince >= FLICK_MS){
     setTracking(!state.tracking, now);
-    flick.armAt = 0; flick.outSince = 0;
+    flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0;
   }
 }
 
