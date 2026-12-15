@@ -281,7 +281,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v50</span></div>
+  <div id="mark">SAM<span id="ver">v2.0</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -372,7 +372,7 @@ const state = {
   camRot: false,        // the camera turns 90° with the HUD (CAM 90 row) instead of standing upright
   hudVertical: false,   // the HUD stands vertical (stage turned 90°) — off (the default, v37) = the regular horizontal one
   flipped: true,        // mirror image, always true for now
-  tracking: true,       // false while the crossed-hands gesture has switched the hands off
+  tracking: true,       // false while the L-flick gesture has switched the hands off
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh}
   fps: 0, detectMs: 0, handsSeen: 0,
 };
@@ -1348,6 +1348,24 @@ function drawLibDbg(){
   ctx.restore();
 }
 
+// LIB DBG also shows the L-flick: both hands in an L, the L held, and how squarely the
+// indexes point away from each other against FLICK_OUT
+function drawFlickDbg(){
+  const d = flick.dbg;
+  if (!state.libDbg || !d) return;
+  const unit = Math.max(1, Math.min(S.w, S.h) / 760);
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = '600 ' + (14 * unit).toFixed(0) + 'px ui-monospace, Menlo, monospace';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.shadowColor = 'rgba(105,242,255,1)';
+  ctx.shadowBlur = 18 * unit;
+  ctx.fillText((d.armed ? 'L HELD  ' : '') + (d.l ? 'L  ' : '–  ') +
+               'out ' + d.out.toFixed(2) + ' / ' + FLICK_OUT.toFixed(2),
+    d.at.x, d.at.y - 78 * unit);
+  ctx.restore();
+}
+
 /* ---------- HUD objects — pinch to press, hold the pinch to drag, two hands pinch to size ---------- */
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 const PINCH_ON = 0.15;                         // closed past this = pinching (a press begins)
@@ -1866,30 +1884,70 @@ function matchTracks(seen, tracks){
   return matched;
 }
 
-/* ---------- crossed hands: tracking off / on ---------- */
-/* Read from the CAMERA, not the mic (ported from the gesture build, v71). Crossed = the two
-   hands overlap: the palm centres are close (CROSS_NEAR palm lengths) and the line between
-   them is roughly horizontal (the hands are side by side, one over the other).
-   OFF: hold the cross for CROSS_HOLD_MS.
-   ON:  only the way out of a cross — the hands must have been crossed, then open out
-        (CROSS_OPEN_MS apart). Putting the hands together from apart never turns it on.
-   After any toggle the other gesture is ignored for CROSS_LOCK_MS. */
-const CROSS_NEAR    = 1.9;    // palm centres this close (palm lengths) = the hands overlap
-const CROSS_HOLD_MS = 350;    // hold the cross this long = tracking off
-const CROSS_OPEN_MS = 250;    // hands apart this long after a cross = tracking on
-const CROSS_LOST_MS = 260;    // a hand that drops out this soon = the cross is still held
-const CROSS_LOCK_MS = 3000;   // after a toggle, the other gesture is ignored this long
-const cross = { since: 0, lostAt: 0, openSince: 0, wasCrossed: false, lockUntil: 0 };
+/* ---------- L flick: the hands off / on toggle ---------- */
+/* Read from the CAMERA, not the mic. Both hands make an L — index and thumb out, the other
+   three folded — and then flick outwards: the two indexes swing round to point away from
+   each other (hand A's index away from hand B, hand B's index away from hand A).
+   The L held for L_HOLD_MS arms it; the outward indexes within FLICK_WIN turn tracking off,
+   and the same gesture turns it back on. The hands must come out of the outward pose before
+   it can arm again, and nothing is read for FLICK_LOCK_MS after a toggle.
+   The crossed-hands toggle is gone: it fired while the library's diamond was being drawn. */
+const L_INDEX_OUT = 0.85;    // index tip this far from its knuckle (palm lengths) = index out
+const L_THUMB_OUT = 0.90;    // thumb tip this far from the index knuckle = thumb out
+const L_SPREAD    = 0.45;    // thumb tip ↔ index tip this far apart = not a pinch
+const L_FOLD      = 0.68;    // a finger shorter than this tip-to-knuckle = folded
+const L_HOLD_MS   = 160;     // both hands hold the L this long = the flick is armed
+const FLICK_WIN   = 700;     // ms after the L for the indexes to flick outwards
+const FLICK_OUT   = 0.45;    // how squarely an index must point away from the other hand
+const FLICK_MS    = 110;     // both indexes outwards this long = the toggle
+const FLICK_NEAR  = 1.3;     // the hands must be at least this far apart (palm lengths)
+const FLICK_LOCK_MS = 900;   // after a toggle, the gesture is ignored this long
+const flick = { armAt: 0, outSince: 0, lockUntil: 0, dbg: null };
 
 function palmCentre(t){
   const p = t.pts;
   return { x: (p[0].x + p[9].x) / 2, y: (p[0].y + p[9].y) / 2 };
 }
 
+// the landmarks are normalised against a 16:9 frame, so x and y are not on the same scale;
+// angles are measured square, in frame proportions
+function sq(p){
+  const asp = (video.videoWidth || 1280) / (video.videoHeight || 720);
+  return { x: p.x * asp, y: p.y };
+}
+const dot = (a, b) => a.x * b.x + a.y * b.y;
+const norm = v => { const m = Math.hypot(v.x, v.y) || 1e-6; return { x: v.x / m, y: v.y / m }; };
+
+// one hand making an L: index and thumb out (and not pinched together), the other three folded
+function lShape(t){
+  const p = t.pts;
+  const s = dist2(p[0], p[9]) || 1e-6;
+  if (dist2(p[8], p[5]) / s < L_INDEX_OUT) return false;      // index folded
+  if (dist2(p[4], p[5]) / s < L_THUMB_OUT) return false;      // thumb tucked
+  if (dist2(p[4], p[8]) / s < L_SPREAD) return false;         // thumb and index pinched
+  let folded = 0;
+  for (const [tip, mcp] of [[12,9],[16,13],[20,17]])
+    if (dist2(p[tip], p[mcp]) / s <= L_FOLD) folded++;
+  return folded >= 2;
+}
+
+// how squarely the two indexes point away from each other: 1 = straight out, -1 = at each
+// other. A's index against the A→B axis, B's against that same axis the other way round
+function outwardness(a, b){
+  const ca = sq(palmCentre(a)), cb = sq(palmCentre(b));
+  const s = (dist2(sq(a.pts[0]), sq(a.pts[9])) + dist2(sq(b.pts[0]), sq(b.pts[9]))) / 2 || 1e-6;
+  if (Math.hypot(cb.x - ca.x, cb.y - ca.y) / s < FLICK_NEAR) return 0;   // hands too close
+  const u = norm({ x: cb.x - ca.x, y: cb.y - ca.y });                     // A → B
+  const ia = sq(a.pts[8]), ka = sq(a.pts[5]), ib = sq(b.pts[8]), kb = sq(b.pts[5]);
+  const da = norm({ x: ia.x - ka.x, y: ia.y - ka.y });                    // index knuckle → tip
+  const db = norm({ x: ib.x - kb.x, y: ib.y - kb.y });
+  return Math.min(-dot(da, u), dot(db, u));
+}
+
 function setTracking(on, now){
   if (state.tracking === on) return;
   state.tracking = on;
-  cross.lockUntil = now + CROSS_LOCK_MS;      // no toggle back for 3 s
+  flick.lockUntil = now + FLICK_LOCK_MS;      // no toggle straight back
   if (!on){
     hud.grab = null; hud.size = null; hud.holds.clear(); hud.pinches.clear();
     fx.clicks.length = 0;
@@ -1897,38 +1955,32 @@ function setTracking(on, now){
   actionFlash(on ? 'TRACKING ON' : 'TRACKING OFF');
 }
 
-function trackClap(now){
+function trackFlick(now){
   const live = state.hands.filter(t => t.fresh);
-  let crossed = false;
-  if (live.length >= 2){
-    const a = live[0], b = live[1];
-    const sa = dist2(a.pts[0], a.pts[9]) || 1e-6, sb = dist2(b.pts[0], b.pts[9]) || 1e-6;
-    const s = (sa + sb) / 2;
-    const ca = palmCentre(a), cb = palmCentre(b);
-    const dx = Math.abs(ca.x - cb.x), dy = Math.abs(ca.y - cb.y);
-    crossed = Math.hypot(dx, dy) / s <= CROSS_NEAR && dx >= dy * 0.6;
-    cross.lostAt = 0;
-  } else if (live.length === 1 && cross.since && now - cross.lostAt <= CROSS_LOST_MS){
-    crossed = true;                       // the hands touched and merged into one track
-  }
-  if (crossed){
-    cross.openSince = 0;
-    if (!cross.since) cross.since = now;
-    if (now - cross.since >= CROSS_HOLD_MS && now >= cross.lockUntil) setTracking(false, now);
-    cross.wasCrossed = true;              // armed: the next opening out turns it on
+  if (live.length < 2 || libG.armed){          // the library's diamond is not this gesture
+    flick.armAt = 0; flick.outSince = 0; flick.dbg = null;
     return;
   }
-  cross.since = 0;
-  if (live.length === 1 && cross.wasCrossed) cross.lostAt = now;
-  // ON only from a cross that has just opened out; hands coming together from apart
-  // never set wasCrossed, so they can never turn tracking on
-  if (cross.wasCrossed){
-    if (!cross.openSince) cross.openSince = now;
-    if (now - cross.openSince >= CROSS_OPEN_MS && now >= cross.lockUntil){
-      setTracking(true, now);
-      cross.wasCrossed = false;
-      cross.openSince = 0;
-    }
+  const a = live[0], b = live[1];
+  const l = lShape(a) && lShape(b);
+  const out = l ? outwardness(a, b) : -1;
+  flick.dbg = { l, armed: !!flick.armAt, out, at: project((a.pts[0].x + b.pts[0].x) / 2,
+                                                          (a.pts[0].y + b.pts[0].y) / 2) };
+
+  if (!l){ flick.armAt = 0; flick.outSince = 0; return; }
+  if (out < FLICK_OUT){                        // the L is held, the indexes still in
+    flick.outSince = 0;
+    if (!flick.armAt) flick.armAt = now;
+    return;
+  }
+  if (!flick.armAt) return;                    // indexes out with no L before them: not a flick
+  if (now - flick.armAt < L_HOLD_MS) return;   // the L was never held
+  if (now - flick.armAt > FLICK_WIN){ flick.armAt = 0; return; }   // too slow — dropped
+  if (now < flick.lockUntil) return;
+  if (!flick.outSince) flick.outSince = now;
+  if (now - flick.outSince >= FLICK_MS){
+    setTracking(!state.tracking, now);
+    flick.armAt = 0; flick.outSince = 0;
   }
 }
 
@@ -2223,6 +2275,7 @@ function draw(now){
   drawToast(now);
   drawLibPreview();
   drawLibDbg();
+  drawFlickDbg();
 
   if (state.stats){
     statsEl.textContent =
@@ -2249,7 +2302,7 @@ function tick(now){
     }catch(err){ console.warn('detect failed', err); }
     state.detectMs = performance.now() - t0;
   }
-  trackClap(now);                 // crossed hands held = tracking off; apart again = on
+  trackFlick(now);                // both hands L then flicked outwards = hands off / on
 
   // Fitter's pose model runs only while Fitter is on the stage
   if (fitter.open && pose && video.readyState >= 2 && video.currentTime !== lastPoseTime){
