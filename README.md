@@ -10,6 +10,12 @@ be drawn on real glass (only lit pixels show through a one-way mirror).
 
 `index.html` is the whole app. No build step, no framework, no server code.
 
+**v2.0 — the combined build.** The two builds of this file that had grown apart are one file
+again: the gesture build (palm-based grab, whole-hand fist grab, crossed hands held to switch
+tracking off, the schedule NowBar) and the app-library build (draggable HUD items, the app
+library, Fitter with the pose skeleton, `garments/` and the wardrobe). The upright `vw`/`vh`
+layout is the default; the 90° stage turn is still there behind `S.rot`.
+
 ## What it does now
 
 - **Front camera as the mirror** — mirrored, dimmed, `object-fit: cover`.
