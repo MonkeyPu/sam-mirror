@@ -185,7 +185,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v34</span></div>
+  <div id="mark">SAM<span id="ver">v35</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -241,6 +241,7 @@ const state = {
   clicks: false,        // a small expanding circle marks every press
   stats: false,
   camRot: false,        // the camera turns 90° with the HUD (CAM 90 row) instead of standing upright
+  hudVertical: true,    // the HUD stands vertical (stage turned 90°) — off = the regular horizontal one
   flipped: true,        // mirror image, always true for now
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh}
   fps: 0, detectMs: 0, handsSeen: 0,
@@ -311,6 +312,13 @@ const ROWS = [
       state.camRot = !state.camRot;
       layoutCamera();
       actionFlash(state.camRot ? 'CAM 90 ON' : 'CAM 90 OFF');
+    } },
+  { name:'HUD VERT', label:'HUD VERT', get: () => state.hudVertical, run(){
+      state.hudVertical = !state.hudVertical;
+      resize();                      // the stage turns (or straightens) and is sized again
+      measureHud();                  // the HUD lays out afresh in the new orientation
+      clampHud();
+      actionFlash(state.hudVertical ? 'HUD VERTICAL' : 'HUD HORIZONTAL');
     } },
   { name:'STATS', label:'STATS', get: () => state.stats, run(){
       state.stats = !state.stats;
@@ -617,6 +625,13 @@ function boxOf(el){
 }
 
 function measureHud(){
+  // put every element back where the stylesheet lays it out before reading, so a flip of the
+  // stage (vertical ↔ horizontal) re-measures the HUD instead of reusing the old stage's spots
+  for (const it of hud.items){
+    it.el.style.left = ''; it.el.style.top = '';
+    it.el.style.right = ''; it.el.style.bottom = '';
+    it.el.style.transform = '';
+  }
   for (const it of hud.items){
     const r = boxOf(it.el);
     it.rw = Math.max(20, r.width  / 2);
@@ -984,9 +999,9 @@ function updateHands(res, now){
 /* The camera feed is not turned with the mirror: it stands upright on the screen, whole and
    uncropped, and project() maps the hands back through the stage's 90° turn. The buttons live
    inside a smaller area than the screen (UI_INSET), which is where every HUD element is clamped. */
-// vertical mirror: the stage is turned 90° anticlockwise, so what was the design's right side is
-// the top of the screen and its top is the screen's left
-const MIRROR_ROTATE = true;
+// the stage is turned 90° anticlockwise while the HUD is vertical (state.hudVertical, the HUD
+// VERT row), so what was the design's right side is the top of the screen and its top is the
+// screen's left; turned off, the HUD is the regular horizontal one
 const UI_INSET = 0.12;                   // fraction of the stage kept clear around the buttons
 const uiMargins = () => ({ mx: Math.max(34, S.w * UI_INSET), my: Math.max(26, S.h * UI_INSET) });
 let S = { w:0, h:0, dpr:1, rot:false, cam:{ x:0, y:0, w:0, h:0, scale:1 } };
@@ -1032,7 +1047,7 @@ function resize(){
   // design space; the camera feed does not — layoutCamera() puts it upright in screen space and
   // project() maps the hands back through the turn.
   const ww = window.innerWidth, wh = window.innerHeight;
-  S.rot = MIRROR_ROTATE;
+  S.rot = state.hudVertical;
   S.w = S.rot ? wh : ww;
   S.h = S.rot ? ww : wh;
   stageEl.style.width  = S.w + 'px';
