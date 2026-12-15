@@ -30,7 +30,7 @@
      whole frame (contain, never cropped). layoutCamera() sets its size and its counter-turn. */
   #cam{
     position:absolute;left:0;top:0;object-fit:fill;transform-origin:0 0;
-    opacity:.5;filter:brightness(.62) contrast(1.06) saturate(.75);
+    opacity:.88;filter:brightness(1.12) contrast(1.02) saturate(.92);
     transition:opacity .4s ease, filter .4s ease;
   }
   body.glass #cam{opacity:.05;filter:brightness(.45) contrast(1.3) saturate(0)}  /* one-way mirror sim */
@@ -101,8 +101,8 @@
   #sched .sh{display:flex;justify-content:space-between;align-items:baseline;
     font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--ink);opacity:.75;
     padding-bottom:9px;margin-bottom:7px;border-bottom:2px solid rgba(105,242,255,.55)}
-  /* the day strip — Timeline's DayStrip in the mirror's blue on dark: hour gutter, one
-     column of flush blocks as tall as they last, and the "now" bar riding with the clock */
+  /* the day strip — Timeline's DayStrip in the mirror's blue on dark: hour gutter and one
+     column of flush blocks as tall as they last. No "now" bar — it lives at home, not in school */
   #sched .strip{display:grid;grid-template-columns:40px 1fr;
     height:clamp(240px, calc(var(--sh) * .36), 380px)}
   #sched .hrs{position:relative;border-right:2px solid rgba(105,242,255,.55)}
@@ -117,21 +117,7 @@
   #sched .sb .sn{font-weight:600;white-space:nowrap}
   #sched .sb .st{margin-left:auto;font-size:.82em;font-variant-numeric:tabular-nums;
     color:rgba(215,251,255,.92);white-space:nowrap}
-  /* dim the block's text, not its rule — the lines between blocks stay as visible as the gutter */
-  #sched .sb.rest > *{opacity:.3}
-  #sched .sb.past > *{opacity:.26}
-  #sched .sb.now{opacity:1;background:rgba(105,242,255,.16);color:#fff;
-    text-shadow:0 0 12px rgba(105,242,255,.7);
-    box-shadow:inset 0 0 18px rgba(105,242,255,.14)}
-  #sched .sb.now .st{color:var(--ink)}
-  #sched .nowbar{position:absolute;left:0;right:0;height:0;pointer-events:none}
-  #sched .nowbar i{position:absolute;left:0;right:0;top:-1px;height:2px;
-    background:#EAFEFF;box-shadow:0 0 14px rgba(105,242,255,1)}
-  #sched .nowbar b{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);
-    font-size:9px;font-weight:600;letter-spacing:.06em;font-variant-numeric:tabular-nums;
-    padding:2px 8px;border-radius:999px;color:#fff;
-    background:rgba(3,9,13,.86);border:1px solid rgba(105,242,255,.35);
-    box-shadow:0 0 12px rgba(105,242,255,.35)}
+  /* the card is a plain timetable — classes and their times, nothing that follows the clock */
   #panel{
     position:absolute;z-index:3;padding:14px 14px 16px;border-radius:28px;
     --opt:clamp(56px, calc(var(--sw) * .13), 84px);
@@ -185,7 +171,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v35</span></div>
+  <div id="mark">SAM<span id="ver">v37</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -241,7 +227,7 @@ const state = {
   clicks: false,        // a small expanding circle marks every press
   stats: false,
   camRot: false,        // the camera turns 90° with the HUD (CAM 90 row) instead of standing upright
-  hudVertical: true,    // the HUD stands vertical (stage turned 90°) — off = the regular horizontal one
+  hudVertical: false,   // the HUD stands vertical (stage turned 90°) — off (the default, v37) = the regular horizontal one
   flipped: true,        // mirror image, always true for now
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh}
   fps: 0, detectMs: 0, handsSeen: 0,
@@ -517,10 +503,8 @@ const sched = {
 
 function renderSched(){
   const now = new Date();
-  const minute = now.getHours() * 60 + now.getMinutes();
   const rot = rotationFor(now);
   const blocks = blocksFor(rot);
-  const cur = blocks.find(b => minute >= b.start && minute < b.end);
   const dayStart = blocks.length ? blocks[0].start : TIMELINE.dayStart;
   const dayEnd   = blocks.length ? blocks[blocks.length - 1].end : TIMELINE.normalEnd;
   const total = Math.max(1, dayEnd - dayStart);
@@ -536,23 +520,13 @@ function renderSched(){
     hrs += '<span style="top:' + pct(h) + '">' + clockStr(h) + '</span>';
   schedHrsEl.innerHTML = hrs;
 
-  // the strip: flush blocks whose height is their real duration, the NowBar riding with the clock
-  let bar = '';
-  if (minute < dayEnd){
-    const clamped = Math.min(dayEnd, Math.max(dayStart, minute));
-    const label = cur ? Math.max(0, cur.end - minute) + 'm'
-                      : (minute < dayStart ? (dayStart - minute) + 'm' : '');
-    bar = '<div class="nowbar" style="top:' + pct(clamped) + '"><i></i>' +
-          (label ? '<b>' + label + '</b>' : '') + '</div>';
-  }
-  schedColEl.innerHTML = blocks.map(b => {
-    const cls = 'sb' + (b.kind === 'rest' ? ' rest' : '') +
-                (b === cur ? ' now' : (minute >= b.end ? ' past' : ''));
-    return '<div class="' + cls + '" style="flex:' + (b.end - b.start) + ' 1 0px">' +
-           (b.title ? '<span class="sn">' + b.title + '</span><span class="st">' +
-                      clockStr(b.start) + '–' + clockStr(b.end) + '</span>' : '') +
-           '</div>';
-  }).join('') + bar;
+  // the strip: flush blocks whose height is their real duration — a plain timetable, the
+  // mirror lives at home so nothing here follows the clock (no now bar, no dimming of past)
+  schedColEl.innerHTML = blocks.map(b =>
+    '<div class="sb" style="flex:' + (b.end - b.start) + ' 1 0px">' +
+    (b.title ? '<span class="sn">' + b.title + '</span><span class="st">' +
+               clockStr(b.start) + '–' + clockStr(b.end) + '</span>' : '') +
+    '</div>').join('');
   if (sched.open) placeSched();
 }
 
