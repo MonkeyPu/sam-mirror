@@ -171,7 +171,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v38</span></div>
+  <div id="mark">SAM<span id="ver">v39</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -576,8 +576,9 @@ const FIST_OUT  = 0.68;                        // stays curled until it opens ou
 // its speed, which friction then slows down to a stop. It stops at the edges, it does not bounce
 const THROW_WIN      = 130;                    // ms of travel the throw is measured over
 const THROW_MIN      = 170;                    // px/s — a slower release is a plain drop
-const THROW_MAX      = 4200;                   // px/s — a tracking glitch cannot launch the item
-const THROW_FRICTION = 0.90;                   // speed kept each 60 fps frame
+const THROW_MAX      = 5200;                   // px/s — a tracking glitch cannot launch the item
+const THROW_BOOST    = 1.45;                   // a flick carries on faster than the hand moved
+const THROW_FRICTION = 0.965;                  // speed kept each 60 fps frame (slippery, long coast)
 
 // each item gets a real centre on the stage instead of a CSS corner, so a grab can move it
 const hud = {
@@ -755,8 +756,8 @@ function releaseGrab(){
   const vx = (b.x - a.x) / secs, vy = (b.y - a.y) / secs;
   const sp = Math.hypot(vx, vy);
   if (sp < THROW_MIN) return;
-  const k = Math.min(1, THROW_MAX / sp);          // a flick too fast for the tracker is capped
-  hud.throw = { item: g.item, vx: vx * k, vy: vy * k };
+  const k = Math.min(1, THROW_MAX / (sp * THROW_BOOST));   // a flick too fast for the tracker is capped
+  hud.throw = { item: g.item, vx: vx * k * THROW_BOOST, vy: vy * k * THROW_BOOST };
 }
 
 function updateHud(now, dt){
