@@ -161,26 +161,19 @@
   #libapps .an{font-size:9.5px;letter-spacing:.2em;font-weight:700;color:var(--lime);
     text-shadow:var(--ol)}
 
-  /* FITTER — the first app: a see-through glass frame over the mirror. It reads the body with
-     MediaPipe's pose model and draws the skeleton on the HUD canvas, so the bones land on the
-     person in the glass. Its X in the top-right corner is the only thing that closes it */
+  /* FITTER — the first app, with no window of its own. It reads the body with MediaPipe's pose
+     model and draws the 33-point skeleton straight onto the HUD canvas, so the bones land on
+     the person in the glass. Only its X and its status line sit on the stage, in a small
+     column at the right edge; the X is the only thing that closes it */
   #fitter{
-    position:absolute;z-index:2;display:none;left:50%;top:50%;transform:translate(-50%,-50%);
-    width:clamp(300px, calc(var(--sw) * .46), 620px);
-    height:clamp(320px, calc(var(--sh) * .78), 820px);
-    border-radius:30px;background:rgba(0,0,0,.2);
-    border:1.5px solid rgba(180,255,60,.9);
-    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 30px rgba(180,255,60,.28),
-      inset 0 0 40px rgba(180,255,60,.07);
+    position:absolute;z-index:2;display:none;right:calc(var(--sw) * .12 + 6px);top:46%;
+    flex-direction:column;align-items:center;gap:10px;
   }
-  #fitter.open{display:block}
-  #fithead{position:absolute;left:20px;top:16px;right:76px;display:flex;align-items:baseline;gap:12px}
-  #fithead .fn{font-size:13px;font-weight:700;letter-spacing:.34em;color:var(--lime);
-    text-shadow:var(--ol),0 0 16px rgba(180,255,60,.75)}
-  #fitstat{font-size:10px;letter-spacing:.18em;text-transform:uppercase;
-    color:rgba(232,255,214,.97);text-shadow:var(--ol)}
+  #fitter.open{display:flex}
+  #fitstat{font-size:10px;letter-spacing:.18em;text-transform:uppercase;text-align:center;
+    line-height:1.5;max-width:180px;color:rgba(232,255,214,.97);text-shadow:var(--ol)}
   #fitx{
-    position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:50%;
+    width:44px;height:44px;border-radius:50%;
     display:grid;place-items:center;
     border:1.5px solid rgba(180,255,60,.9);background:rgba(0,0,0,.8);
     box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 16px rgba(180,255,60,.35);
@@ -242,7 +235,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v46</span></div>
+  <div id="mark">SAM<span id="ver">v47</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -280,12 +273,12 @@
     </div>
   </div>
   <div id="fitter">
-    <div id="fithead"><span class="fn">FITTER</span><span id="fitstat">loading body model…</span></div>
     <div id="fitx" title="Close">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
         <path d="M6 6l12 12M18 6L6 18"/>
       </svg>
     </div>
+    <span id="fitstat">loading body model…</span>
   </div>
   <div id="panel"><div class="ph">SETTINGS</div></div>
   <div id="stats"></div>
@@ -716,6 +709,15 @@ function closeLib(){
   actionFlash('APP LIBRARY OFF');
 }
 
+// is the library held right now? a hand dragging it (or a second hand sizing it — both live in
+// hud.grab), or a pinch on it that is still waiting out HOLD_MS before it turns into a drag.
+// The app tiles do not answer while it is held
+function libHeld(){
+  if (hud.grab && hud.grab.item === lib) return true;
+  for (const h of hud.holds.values()) if (h.item === lib) return true;
+  return false;
+}
+
 // a hand's thumb and index tips in stage pixels, plus the palm length they are measured in
 function tipsOf(t){
   return {
@@ -805,9 +807,10 @@ function drawLibPreview(){
 
 /* ---------- FITTER: the first app in the library ---------- */
 /* It reads the body with MediaPipe's pose model and draws the 33-point skeleton over the mirror
-   image, so the bones sit on the person looking at the glass. The model loads the first time
-   the app opens and is kept after that. Its frame is a HUD item like the library — drag it,
-   pinch it with a second hand to size it — and the X in its top-right corner closes it. */
+   image, so the bones sit on the person looking at the glass. It has no window of its own — the
+   skeleton is the whole app. The model loads the first time the app opens and is kept after
+   that. On the stage it is only a small column at the right edge: the X that closes it and the
+   status line, and as a HUD item it drags and sizes like the rest. */
 const POSE_MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
 const POSE_EDGES = [
   [0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],[9,10],
@@ -829,10 +832,12 @@ const fitter = {
 const fitX = { name: 'FITTER CLOSE', draggable: false, press(){ closeFitter(); } };
 
 // the apps the library holds. One so far: Fitter. Pressing a tile closes the library and opens
-// the app on the stage
+// the app on the stage — but only while the library is not held: mid-drag or mid-size a pinch
+// that lands on a tile does nothing
 const LIB_APPS = [
   { el: document.getElementById('app-fitter'),
-    item: { name: 'FITTER APP', draggable: false, press(){ closeLib(); openFitter(); } },
+    item: { name: 'FITTER APP', draggable: false,
+            press(){ if (libHeld()) return; closeLib(); openFitter(); } },
     box: null },
 ];
 
@@ -888,7 +893,7 @@ function closeFitter(){
   actionFlash('FITTER OFF');
 }
 
-// the frame's own centre and half-size, and where its X sits inside it (it scales with the frame)
+// the column's own centre and half-size, and where its X sits inside it (it scales with the column)
 function measureFitter(){
   fitterEl.style.left = ''; fitterEl.style.top = '';
   fitterEl.style.right = ''; fitterEl.style.bottom = '';
@@ -1026,7 +1031,7 @@ const hud = {
     // the schedule card toggles on RELEASE, so a pinch held on the button becomes a drag of
     // it instead of flipping the card
     { el: schedBtnEl, name: 'SCHEDULE', pressOnRelease: true, press(){ toggleSched(); } },
-    fitter,                    // the Fitter frame: it drags and sizes like every other HUD item
+    fitter,                    // Fitter's X and status column: it drags and sizes like every other HUD item
   ],
 };
 
@@ -1139,7 +1144,7 @@ const SIZE_PAD = 24;      // px of slack around the item for the second pinching
 // items, then the panel itself
 function hudTargets(){
   const out = [];
-  // Fitter's X sits inside Fitter's frame, so it is checked before everything else
+  // Fitter's X sits inside Fitter's column, so it is checked before everything else
   if (fitter.open && fitter.xb)
     out.push({ x: fitter.x + fitter.xb.dx * fitter.s, y: fitter.y + fitter.xb.dy * fitter.s,
                rw: fitter.xb.rw * fitter.s, rh: fitter.xb.rh * fitter.s, item: fitX });
@@ -1147,8 +1152,9 @@ function hudTargets(){
   if (lib.open && lib.xb)
     out.push({ x: lib.x + lib.xb.dx * lib.s, y: lib.y + lib.xb.dy * lib.s,
                rw: lib.xb.rw * lib.s, rh: lib.xb.rh * lib.s, item: libX });
-  // the app tiles inside the library
-  if (lib.open && lib.xb) for (const a of LIB_APPS) if (a.box)
+  // the app tiles inside the library — offered only while the library is not held, so a pinch
+  // on a tile cannot launch the app while the library is being dragged or sized
+  if (lib.open && lib.xb && !libHeld()) for (const a of LIB_APPS) if (a.box)
     out.push({ x: lib.x + a.box.dx * lib.s, y: lib.y + a.box.dy * lib.s,
                rw: a.box.rw * lib.s, rh: a.box.rh * lib.s, item: a.item });
   if (panel.open){
@@ -1811,7 +1817,7 @@ function tick(now){
     state.detectMs = performance.now() - t0;
   }
 
-  // Fitter's pose model runs only while its frame is open
+  // Fitter's pose model runs only while Fitter is on the stage
   if (fitter.open && pose && video.readyState >= 2 && video.currentTime !== lastPoseTime){
     lastPoseTime = video.currentTime;
     try{ updatePose(pose.detectForVideo(video, now), now); }
