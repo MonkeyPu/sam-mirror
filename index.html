@@ -855,7 +855,7 @@ function updateHud(now, dt){
     if (!hit) continue;                                     // pinched empty stage: nothing
     // remember where on the element the fingers landed, so the drag keeps that point
     // under the pinch instead of floating the element somewhere near the hand
-    hud.holds.set(t.idx, { item: hit, since: now, ox: (hit.x ?? 0) - p.x, oy: (hit.y ?? 0) - p.y });
+    hud.holds.set(t.idx, { item: hit, since: now });
     if (!hit.pressOnRelease) firePress(hit, t, now);        // pinch = press, right away
   }
 }
