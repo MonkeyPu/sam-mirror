@@ -13,12 +13,14 @@
     --ink:#69F2FF;         /* primary HUD colour — the light that shows through the glass */
     --ink-soft:rgba(105,242,255,.35);
     --hot:#FFFFFF;
-    /* the app library's pass: a hard black outline under every neon label, plus Fitter's lime */
+    --font: ui-rounded, -apple-system, "SF Pro Rounded", "Helvetica Neue", system-ui, sans-serif;
+    /* v46 visibility pass: every neon element now carries a hard black outline, or sits black
+       with a neon outline, so it still reads over a bright reflection */
     --lime:#B4FF3C;        /* Fitter's own neon */
     --ol:
       0 0 3px #000, 1.5px 0 0 #000, -1.5px 0 0 #000, 0 1.5px 0 #000, 0 -1.5px 0 #000,
       1.5px 1.5px 0 #000, -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000;
-    --font: ui-rounded, -apple-system, "SF Pro Rounded", "Helvetica Neue", system-ui, sans-serif;
+    --sw:100vw;--sh:100vh;   /* the stage's own size, set in resize(); the mirror turns it 90° */
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{
@@ -30,84 +32,102 @@
     background:#000;overflow:hidden}
 
   /* the "reflection" — the camera stands in for the mirror surface */
-  /* the window: the camera feed fills the whole stage (cover) so the hands work anywhere
-     in the browser window; layoutCamera() keeps the video box and project() in agreement */
+  /* the camera feed is not part of the mirror: it stands upright on the screen and shows the
+     whole frame (contain, never cropped). layoutCamera() sets its size and its counter-turn. */
   #cam{
-    position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;
-    transform:scaleX(-1);
-    opacity:.5;filter:brightness(.62) contrast(1.06) saturate(.75);
+    position:absolute;left:0;top:0;object-fit:fill;transform-origin:0 0;
+    opacity:.88;filter:brightness(1.12) contrast(1.02) saturate(.92);
     transition:opacity .4s ease, filter .4s ease;
-  transform-origin:0 0;}
+  }
   body.glass #cam{opacity:.05;filter:brightness(.45) contrast(1.3) saturate(0)}  /* one-way mirror sim */
   #hud{position:absolute;inset:0;width:100%;height:100%;display:block}
 
-  /* clock — bright, thin, sits where a mirror would put it */
+  /* clock — bright blue (not white, so it still reads over a white background), thin,
+     sits where a mirror would put it */
   #clock{
     position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:22px;
     font-weight:200;line-height:.95;letter-spacing:.02em;
-    color:var(--hot);text-shadow:0 0 18px rgba(105,242,255,.55),0 0 44px rgba(105,242,255,.3);
-    opacity:.92;transition:opacity .3s;
+    color:var(--ink);text-shadow:var(--ol),0 0 20px rgba(105,242,255,.8),0 0 46px rgba(105,242,255,.45);
+    opacity:1;transition:opacity .3s;
   }
-  #clock .t{font-size:clamp(38px,7vw,74px);font-variant-numeric:tabular-nums}
-  #clock .d{font-size:clamp(11px,1.5vw,15px);letter-spacing:.26em;text-transform:uppercase;opacity:.6;margin-top:6px}
+  #clock .t{font-size:clamp(38px,calc(var(--sw) * .07),74px);font-variant-numeric:tabular-nums}
+  #clock .d{font-size:clamp(11px,calc(var(--sw) * .015),15px);letter-spacing:.26em;text-transform:uppercase;opacity:.95;margin-top:6px;text-shadow:var(--ol)}
 
   #mark{
     position:absolute;right:22px;top:calc(env(safe-area-inset-top) + 20px);
-    font-size:12px;letter-spacing:.42em;color:var(--ink);opacity:.55;
-    text-shadow:0 0 14px var(--ink-soft);
+    font-size:12px;letter-spacing:.42em;color:var(--ink);opacity:1;
+    text-shadow:var(--ol),0 0 14px var(--ink-soft);
   }
   #mark #ver{margin-left:8px;letter-spacing:.12em;font-size:11px;opacity:.75}
 
-  /* two round buttons at the top: the schedule centred, the gear top right — pinch to
-     press. 12vw / 12vh is the UI_INSET area the HUD is clamped to, so both sit just
+  /* two round buttons at the top: the schedule just to the right of the clock (measureHud
+     puts it there), the gear top right — pinch to
+     press. 12 % of the stage (--sw / --sh) is the UI_INSET area the HUD is clamped to, so both sit just
      inside it and never collapse onto the clock or the SAM mark above */
   #gear,#schedbtn{
-    position:absolute;top:calc(12vh + 34px);
+    position:absolute;top:calc(var(--sh) * .12 + 34px);
     width:44px;height:44px;display:grid;place-items:center;border-radius:50%;
-    border:1px solid rgba(105,242,255,.42);background:rgba(105,242,255,.06);
-    box-shadow:0 0 14px rgba(105,242,255,.18);
-    color:var(--ink);opacity:.78;filter:drop-shadow(0 0 10px rgba(105,242,255,.45));
+    border:1.5px solid rgba(105,242,255,.9);background:rgba(0,0,0,.75);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 18px rgba(105,242,255,.35),inset 0 0 14px rgba(105,242,255,.1);
+    color:var(--ink);opacity:1;filter:drop-shadow(0 0 8px rgba(105,242,255,.65));
     transition:opacity .2s ease,background .2s ease,box-shadow .2s ease,border-color .2s ease;
   }
-  #gear{right:calc(12vw + 6px)}
-  #schedbtn{left:calc(50% - 22px)}     /* measureHud reads the centre, so 50% is the stage middle */
-  #gear svg,#schedbtn svg{width:25px;height:25px;display:block}
+  #gear{right:calc(var(--sw) * .12 + 6px)}
+  /* measureHud reads the centre and then moves it right of the clock, so this is only the
+     spot it is measured at */
+  #schedbtn{left:calc(50% - 25px);width:50px;height:50px;gap:1px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #gear svg{width:25px;height:25px;display:block}
+  #schedbtn .ic{width:19px;height:19px;display:block}
+  /* the countdown ring around the schedule button: it empties as 8:05 approaches, and the
+     minutes still to go are printed under the icon */
+  #schedbtn .ring{position:absolute;left:-5px;top:-5px;width:60px;height:60px;
+    transform:rotate(-90deg);pointer-events:none}
+  #schedbtn .ring circle{fill:none;stroke-width:2.5;stroke-linecap:round}
+  #schedbtn .ring .trk{stroke:rgba(0,0,0,.8)}
+  #schedbtn .ring .prg{stroke:var(--ink);filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 7px rgba(105,242,255,.95));
+    transition:stroke-dashoffset .9s linear}
+  #schedLeft{font-size:10px;font-weight:600;line-height:1;letter-spacing:.02em;
+    font-variant-numeric:tabular-nums;color:#fff;text-shadow:var(--ol)}
+  #schedbtn.on #schedLeft{color:#fff}
   /* the button lights up while its card is open */
   #schedbtn.on{
-    opacity:1;color:#fff;background:rgba(105,242,255,.18);
-    border-color:rgba(105,242,255,.95);
-    box-shadow:0 0 22px rgba(105,242,255,.4),inset 0 0 18px rgba(105,242,255,.16);
+    opacity:1;color:#fff;background:rgba(105,242,255,.3);
+    border-color:rgba(105,242,255,1);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 26px rgba(105,242,255,.6),inset 0 0 20px rgba(105,242,255,.25);
   }
 
   /* today's timetable, hung under its button — same glass as the settings panel */
   #sched{
     position:absolute;z-index:2;display:none;
-    width:clamp(250px, 34vw, 420px);padding:16px 18px 14px;border-radius:26px;
-    background:rgba(3,9,13,.62);border:1px solid rgba(105,242,255,.22);
+    width:clamp(250px, calc(var(--sw) * .34), 420px);padding:16px 18px 14px;border-radius:26px;
+    background:rgba(0,0,0,.82);border:1.5px solid rgba(105,242,255,.8);
     box-shadow:0 0 34px rgba(105,242,255,.16),inset 0 0 30px rgba(105,242,255,.05);
     -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
     color:#fff;
   }
   #sched.open{display:block}
   #sched .sh{display:flex;justify-content:space-between;align-items:baseline;
-    font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--ink);opacity:.75;
-    padding-bottom:9px;margin-bottom:7px;border-bottom:1px solid rgba(105,242,255,.18)}
-  /* the day strip — Timeline's DayStrip in the mirror's blue on dark: hour gutter, one
-     column of flush blocks as tall as they last, and the "now" bar riding with the clock */
+    font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--ink);opacity:1;
+    padding-bottom:9px;margin-bottom:7px;border-bottom:2px solid rgba(105,242,255,.8);
+    text-shadow:var(--ol)}
+  /* the day strip — Timeline's DayStrip in the mirror's blue on dark: hour gutter and one
+     column of flush blocks as tall as they last, the NowBar riding with the clock (ported back
+     from the gesture build, v71) */
   #sched .strip{display:grid;grid-template-columns:40px 1fr;
-    height:clamp(240px, 36vh, 380px)}
-  #sched .hrs{position:relative;border-right:1px solid rgba(105,242,255,.18)}
+    height:clamp(240px, calc(var(--sh) * .36), 380px)}
+  #sched .hrs{position:relative;border-right:2px solid rgba(105,242,255,.55)}
   #sched .hrs span{position:absolute;right:6px;transform:translateY(-50%);
     font-size:9px;font-weight:500;letter-spacing:.06em;font-variant-numeric:tabular-nums;
-    color:rgba(160,245,255,.55)}
+    color:rgba(215,253,255,.95);text-shadow:var(--ol)}
   #sched .col{position:relative;display:flex;flex-direction:column;min-width:0}
   #sched .sb{display:flex;align-items:center;gap:8px;min-height:0;overflow:hidden;
-    padding:0 9px;border-top:1px solid rgba(105,242,255,.16);
-    font-size:clamp(10px, 1.2vw, 13px)}
+    padding:0 9px;border-top:2px solid rgba(140,246,255,.9);
+    font-size:clamp(10px, calc(var(--sw) * .012), 13px)}
   #sched .sb:first-child{border-top:none}
   #sched .sb .sn{font-weight:600;white-space:nowrap}
   #sched .sb .st{margin-left:auto;font-size:.82em;font-variant-numeric:tabular-nums;
-    color:rgba(160,245,255,.55);white-space:nowrap}
+    color:rgba(215,251,255,.92);white-space:nowrap}
   #sched .sb.rest{opacity:.3}
   #sched .sb.past{opacity:.26}
   #sched .sb.now{opacity:1;background:rgba(105,242,255,.16);color:#fff;
@@ -125,7 +145,6 @@
   #sched .sf{margin-top:10px;padding-top:9px;border-top:1px solid rgba(105,242,255,.18);
     font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
     color:rgba(160,245,255,.72)}
-
   /* the app library: an empty glass rectangle that the two-hand diamond gesture opens. Its
      box is the rectangle the hands drew, so openLib() sets its size and its spot inline */
   #lib{
@@ -208,36 +227,36 @@
   #wardgrid .wempty{font-size:10px;letter-spacing:.18em;text-transform:uppercase;
     color:rgba(232,255,214,.85);text-shadow:var(--ol);padding:6px 4px}
 
-
+  /* the card is a plain timetable — classes and their times, nothing that follows the clock */
   #panel{
     position:absolute;z-index:3;padding:14px 14px 16px;border-radius:28px;
-    --opt:clamp(56px, 13vw, 84px);
-    background:rgba(3,9,13,.6);border:1px solid rgba(105,242,255,.22);
-    box-shadow:0 0 34px rgba(105,242,255,.16),inset 0 0 30px rgba(105,242,255,.05);
+    --opt:clamp(56px, calc(var(--sw) * .13), 84px);
+    background:rgba(0,0,0,.82);border:1.5px solid rgba(105,242,255,.85);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 34px rgba(105,242,255,.28),inset 0 0 30px rgba(105,242,255,.07);
     -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
     display:none;
-    grid-template-columns:repeat(5, var(--opt));gap:clamp(8px, 1.6vw, 14px);
+    grid-template-columns:repeat(5, var(--opt));gap:clamp(8px, calc(var(--sw) * .016), 14px);
   }
   #panel.open{display:grid}
-  #panel .ph{font-size:9.5px;letter-spacing:.36em;color:var(--ink);opacity:.6;
+  #panel .ph{font-size:9.5px;letter-spacing:.36em;color:var(--ink);opacity:1;text-shadow:var(--ol);
     text-align:center;grid-column:1 / -1;margin-bottom:2px}
   /* one round row per option: press it with a pinch, it lights when the switch is on */
   #panel .opt{
     width:var(--opt);height:var(--opt);border-radius:50%;padding:8px;
     display:grid;place-items:center;text-align:center;line-height:1.3;
-    font-size:clamp(8px, 1.15vw, 10px);letter-spacing:.14em;
-    border:1px solid rgba(105,242,255,.3);color:rgba(255,255,255,.6);
-    background:rgba(105,242,255,.03);
+    font-size:clamp(8px, calc(var(--sw) * .0115), 10px);letter-spacing:.14em;
+    border:1.5px solid rgba(105,242,255,.6);color:rgba(236,254,255,.92);
+    background:rgba(0,0,0,.65);text-shadow:var(--ol);
+    box-shadow:0 0 0 2px rgba(0,0,0,.75),inset 0 0 12px rgba(105,242,255,.06);
     transition:background .2s ease,color .2s ease,box-shadow .2s ease,border-color .2s ease;
   }
-  #panel .opt.on{background:rgba(105,242,255,.16);border-color:rgba(105,242,255,.9);
-    color:#fff;text-shadow:0 0 12px rgba(105,242,255,.7);
-    box-shadow:0 0 22px rgba(105,242,255,.4),inset 0 0 18px rgba(105,242,255,.16)}
-
+  #panel .opt.on{background:rgba(105,242,255,.3);border-color:rgba(105,242,255,1);
+    color:#fff;text-shadow:var(--ol),0 0 14px rgba(105,242,255,.9);
+    box-shadow:0 0 0 2px rgba(0,0,0,.75),0 0 24px rgba(105,242,255,.55),inset 0 0 18px rgba(105,242,255,.2)}
   #stats{
     position:absolute;left:22px;bottom:calc(env(safe-area-inset-bottom) + 78px);
     font-size:11px;line-height:1.7;letter-spacing:.14em;text-transform:uppercase;
-    color:rgba(160,245,255,.6);white-space:pre;display:none;
+    color:rgba(210,252,255,.95);white-space:pre;display:none;text-shadow:var(--ol);
   }
   body.stats #stats{display:block}
 
@@ -248,7 +267,7 @@
     background:#000;transition:opacity .5s ease;
   }
   #boot.gone{opacity:0;pointer-events:none}
-  #boot .logo{font-size:clamp(44px,10vw,88px);font-weight:200;letter-spacing:.3em;
+  #boot .logo{font-size:clamp(44px, calc(var(--sw) * .10), 88px);font-weight:200;letter-spacing:.3em;
     color:var(--hot);text-shadow:0 0 30px rgba(105,242,255,.7);margin-right:-.3em}
   #boot .sub{font-size:11px;letter-spacing:.36em;text-transform:uppercase;color:var(--ink);opacity:.55}
   #boot .msg{font-size:13px;letter-spacing:.08em;color:rgba(255,255,255,.6);max-width:34em;line-height:1.7}
@@ -262,7 +281,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v2.0</span></div>
+  <div id="mark">SAM<span id="ver">v50</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -270,9 +289,14 @@
     </svg>
   </div>
   <div id="schedbtn" title="Today's schedule">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3.5" y="5.5" width="17" height="15" rx="2.5"/>
       <path d="M3.5 10.5h17M8 3.5v4M16 3.5v4"/>
+    </svg>
+    <span id="schedLeft"></span>
+    <svg class="ring" viewBox="0 0 60 60" aria-hidden="true">
+      <circle class="trk" cx="30" cy="30" r="28"/>
+      <circle class="prg" cx="30" cy="30" r="28"/>
     </svg>
   </div>
   <div id="sched">
@@ -339,17 +363,17 @@ const clockEl = document.getElementById('clock');
 
 /* ---------- state ---------- */
 const state = {
-  skeleton: true,
+  skeleton: false,
   dist: false,          // thumb ↔ index distance line
+  libDbg: false,        // the library gesture's own numbers (touch distance, armed, box size)
   glass: false,
   clicks: false,        // a small expanding circle marks every press
-  libDbg: false,        // the library gesture's own numbers (touch distance, armed, box size)
   stats: false,
-  flipped: true,        // mirror image, always true for now
   camRot: false,        // the camera turns 90° with the HUD (CAM 90 row) instead of standing upright
-  hudVertical: false,   // the HUD stays horizontal — the stage is never turned (Max, 15/12/2026)
+  hudVertical: false,   // the HUD stands vertical (stage turned 90°) — off (the default, v37) = the regular horizontal one
+  flipped: true,        // mirror image, always true for now
+  tracking: true,       // false while the crossed-hands gesture has switched the hands off
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh}
-  tracking: true,       // false = hands ignored (triangle gesture toggles it)
   fps: 0, detectMs: 0, handsSeen: 0,
 };
 let landmarker = null;
@@ -378,15 +402,6 @@ function fingersUp(pts){
   // thumb: tip clear of the index knuckle and far from the pinky knuckle
   out.unshift(dist2(pts[4], pts[17]) / scale > 0.92 && dist2(pts[4], pts[5]) / scale > 0.5);
   return out;
-}
-
-// how folded one finger is: 0 = straight out, 1 = tip in the palm. k = 0 thumb, 1..4 the
-// four fingers (index..pinky), matching FINGER_NAMES.
-function fingerCurl(pts, k){
-  const s = dist2(pts[0], pts[9]) || 1e-6;
-  if (k === 0) return clamp01(1 - dist2(pts[4], pts[17]) / s / 0.92);
-  const [tip, mcp] = [[8,5],[12,9],[16,13],[20,17]][k - 1];
-  return clamp01(1 - dist2(pts[tip], pts[mcp]) / s / 1.6);
 }
 
 const flash = { msg: '', until: 0, pulse: 0, lastNow: 0 };
@@ -418,6 +433,10 @@ const ROWS = [
       state.dist = !state.dist;
       actionFlash(state.dist ? 'DIST ON' : 'DIST OFF');
     } },
+  { name:'LIB DBG', label:'LIB DBG', get: () => state.libDbg, run(){
+      state.libDbg = !state.libDbg;
+      actionFlash(state.libDbg ? 'LIB DBG ON' : 'LIB DBG OFF');
+    } },
   { name:'GLASS', label:'GLASS', get: () => state.glass, run(){
       state.glass = !state.glass;
       document.body.classList.toggle('glass', state.glass);
@@ -427,6 +446,13 @@ const ROWS = [
       state.camRot = !state.camRot;
       layoutCamera();
       actionFlash(state.camRot ? 'CAM 90 ON' : 'CAM 90 OFF');
+    } },
+  { name:'HUD VERT', label:'HUD VERT', get: () => state.hudVertical, run(){
+      state.hudVertical = !state.hudVertical;
+      resize();                      // the stage turns (or straightens) and is sized again
+      measureHud();                  // the HUD lays out afresh in the new orientation
+      clampHud();
+      actionFlash(state.hudVertical ? 'HUD VERTICAL' : 'HUD HORIZONTAL');
     } },
   { name:'STATS', label:'STATS', get: () => state.stats, run(){
       state.stats = !state.stats;
@@ -438,14 +464,32 @@ const ROWS = [
       if (!state.clicks) fx.clicks.length = 0;            // off: drop any ripple still fading
       actionFlash(state.clicks ? 'CLICK ON' : 'CLICK OFF');
     } },
-  { name:'LIB DBG', label:'LIB DBG', get: () => state.libDbg, run(){
-      state.libDbg = !state.libDbg;
-      actionFlash(state.libDbg ? 'LIB DBG ON' : 'LIB DBG OFF');
-    } },
 ];
+
 
 const panelEl = document.getElementById('panel');
 const schedBtnEl = document.getElementById('schedbtn');
+
+/* the schedule button carries a countdown to 8:05: the ring around it empties as the time
+   approaches and the minutes left are printed under the icon; after 8:05 both are gone */
+const BELL_AT    = 8 * 60 + 5;                  // 8:05, in minutes past midnight
+const RING_LEN   = 2 * Math.PI * 28;            // the r="28" circle in #schedbtn .ring
+const ringSvEl   = schedBtnEl.querySelector('.ring');
+const ringPrgEl  = schedBtnEl.querySelector('.prg');
+const ringLeftEl = document.getElementById('schedLeft');
+ringPrgEl.setAttribute('stroke-dasharray', RING_LEN.toFixed(2));
+
+function updateCountdown(){
+  const now = new Date();
+  const minute = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const left = BELL_AT - minute;
+  const counting = left > 0;
+  ringSvEl.style.display   = counting ? '' : 'none';
+  ringLeftEl.style.display = counting ? '' : 'none';
+  if (!counting) return;
+  ringPrgEl.setAttribute('stroke-dashoffset', (RING_LEN * (1 - left / BELL_AT)).toFixed(2));
+  ringLeftEl.textContent = Math.ceil(left) + 'm';
+}
 
 const panel = {
   el: panelEl, name: 'SETTINGS', x: 0, y: 0, s: 1, rw: 0, rh: 0, open: false, placed: false,
@@ -594,7 +638,7 @@ function blocksFor(rotation){
   return merged;
 }
 
-// the same one-liner Timeline puts under its day strip
+// the same one-liner Timeline puts under its day strip (ported from the gesture build, v71)
 function statusLine(blocks, minute){
   if (!blocks.length) return '';
   if (minute < blocks[0].start) return 'Before school · starts ' + clockStr(blocks[0].start);
@@ -743,7 +787,7 @@ function closeLib(){
   lib.open = false;
   libEl.classList.remove('open');
   hud.holds.clear();                 // the fingers that closed it are done pressing
-  hud.flights = hud.flights.filter(f => f.item !== lib);
+  hud.throw = null;
   actionFlash('APP LIBRARY OFF');
 }
 
@@ -932,7 +976,7 @@ function closeFitter(){
   fitterEl.classList.remove('open');
   closeWard();
   hud.holds.clear();
-  hud.flights = hud.flights.filter(f => f.item !== fitter);
+  hud.throw = null;
   actionFlash('FITTER OFF');
 }
 
@@ -1304,47 +1348,36 @@ function drawLibDbg(){
   ctx.restore();
 }
 
-// how far in from the stage edge an item's centre must stay: the library's and Fitter's own
-// half-size, so their whole box stays on the stage, everything else its own margin
-function marginOf(it){
-  if (it === lib || it === fitter)
-    return { mx: Math.min(it.rw * it.s, S.w / 2), my: Math.min(it.rh * it.s, S.h / 2) };
-  const um = uiMargins();
-  return { mx: it.marginX ?? um.mx, my: it.marginY ?? um.my };
-}
-
 /* ---------- HUD objects — pinch to press, hold the pinch to drag, two hands pinch to size ---------- */
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 const PINCH_ON = 0.15;                         // closed past this = pinching (a press begins)
 const GRAB_OFF  = 0.28;                        // a press and a drag both end only when it opens out
-const SIZE_DAMP = 1.15;                        // > 1 exaggerates hand travel: pull apart = big, fast growth
-const SIZE_SMOOTH = 70;                        // ms — the size follows the hands almost at once
+const SIZE_DAMP = 0.55;                        // < 1 damps hand travel, so the size moves gently
+const SIZE_SMOOTH = 200;                       // ms — the size eases toward where the hands say
 const HOLD_MS   = 520;                         // pinch held this long on an element starts dragging
 const PRESS_PAD = 7;                           // px of slack around an element's box
 const PRESS_COOL = 320;                        // ms — one press per element, so a wobbling grip cannot double-tap
 const SIZE_GRACE = 160;                        // ms a sizing pinch may slip before the job drops
-const FIST_FOLD = 0.45;                        // a finger counts as folded only when its tip is this close to its knuckle (was 0.75)
-const FIST_ON   = 0.75;                        // three of four fingers folded = a whole-hand grab
-const FIST_HOLD = 0.75;                        // the grab holds only while the hand is still a fist
-const FIST_PAD  = 60;                          // px of slack around an element for the palm
-const FIST_OFF  = 0.75;                        // the grab lets go the moment the hand stops being a fist
-const GRAB_LOST_MS = 60;                       // ms of open hand before a grab really lets go
-const THROW_MIN = 0.18;                        // px/ms — slower than this on release = just a drop
-const FLICK_MIN = 0.35;                        // px/ms — a flick of the wrist counts as a throw
-const FLICK_GAIN = 3.2;                        // a flick is amplified: the wrist moves less than the arm
-const SIDE_GAIN = 1.8;                         // sideways hand: the palm foreshortens, so boost the read
-const THROW_MAX = 6;                           // px/ms — cap so a tracker jump cannot launch it off-screen
-const THROW_FRICTION = 0.006;                  // px/ms² — the thrown item slows down and stops
-const THROW_BOUNCE = 0.55;                     // speed kept when it hits a screen edge
-const THROW_STOP = 0.03;                       // px/ms — below this the item is at rest
+// a whole fist grabs at once, no 520 ms hold: every finger folded into the palm — its tip
+// closer to its own knuckle than a straight finger's is, measured in palm widths so it does
+// not depend on how near the hand is. It counts as a fist on the way in at a tighter ratio
+// than it lets go at, so the grab does not flicker while the hand closes or opens.
+const FIST_IN   = 0.50;                        // folded past this = curled
+const FIST_OUT  = 0.68;                        // stays curled until it opens out past this
+// a flick keeps the item moving: the item's own travel over the last THROW_WIN ms becomes
+// its speed, which friction then slows down to a stop. It stops at the edges, it does not bounce
+const THROW_WIN      = 130;                    // ms of travel the throw is measured over
+const THROW_MIN      = 170;                    // px/s — a slower release is a plain drop
+const THROW_MAX      = 5200;                   // px/s — a tracking glitch cannot launch the item
+const THROW_BOOST    = 1.45;                   // a flick carries on faster than the hand moved
+const THROW_FRICTION = 0.995;                  // speed kept each 60 fps frame (v46: fixed at 0.995, the slider is gone)
+const THROW_BOUNCE   = 0.55;                   // speed kept when a thrown item hits a screen edge (from the gesture build, v71)
 
 // each item gets a real centre on the stage instead of a CSS corner, so a grab can move it
 const hud = {
-  grab: null, size: null,
+  grab: null, size: null, throw: null,
   holds: new Map(),          // track idx -> { item, since } : the element a hand is pinching
   pinches: new Map(),        // track idx -> true while that hand's pinch is closed (CLICK edge)
-  fists: new Map(),          // track idx -> true while that hand is closed into a fist
-  flights: [],               // items thrown across the stage: { item, vx, vy }
   items: [
     { el: clockEl, name: 'CLOCK' },
     { el: document.getElementById('mark'), name: 'SAM' },
@@ -1363,8 +1396,8 @@ function applyHud(it){
   it.el.style.transform = 'translate(-50%,-50%) scale(' + it.s.toFixed(3) + ')';
 }
 
-// #stage is turned 90° anticlockwise, so getBoundingClientRect() answers in screen space; this
-// maps a box back into the stage's own layout coordinates
+// #stage is turned 90° anticlockwise, so getBoundingClientRect() answers in screen space; this maps a box
+// back into the stage's own layout coordinates
 function boxOf(el){
   const r = el.getBoundingClientRect();
   if (!S.rot) return { left:r.left, top:r.top, width:r.width, height:r.height };
@@ -1372,7 +1405,9 @@ function boxOf(el){
   return { left:wh - r.bottom, top:r.left, width:r.height, height:r.width };
 }
 
+const SCHED_GAP = 44;      // px between the clock's right edge and the schedule button (v46: 20 sat inside the clock's glow)
 function measureHud(){
+  hud.throw = null;               // a coasting item stops when the HUD is laid out afresh
   // put every element back where the stylesheet lays it out before reading, so a flip of the
   // stage (vertical ↔ horizontal) re-measures the HUD instead of reusing the old stage's spots
   for (const it of hud.items){
@@ -1392,6 +1427,15 @@ function measureHud(){
     it.el.style.transformOrigin = '50% 50%';
     applyHud(it);
   }
+  // the schedule button starts just to the right of the clock, level with it (it can still be
+  // dragged away; the next measureHud reads the stylesheet and puts it back here)
+  const clk = hud.items.find(it => it.name === 'CLOCK');
+  const sb  = hud.items.find(it => it.name === 'SCHEDULE');
+  if (clk && sb){
+    sb.x = clk.x + clk.rw * clk.s + SCHED_GAP + sb.rw * sb.s;
+    sb.y = clk.y;
+    applyHud(sb);
+  }
 }
 
 function clampHud(){
@@ -1400,6 +1444,15 @@ function clampHud(){
   if (panel.open) clampItem(panel, Math.max(panel.marginX, m.mx), Math.max(panel.marginY, m.my));
   if (ward.open)  clampItem(ward,  Math.max(ward.marginX,  m.mx), Math.max(ward.marginY,  m.my));
   if (lib.open){ const lm = marginOf(lib); clampItem(lib, lm.mx, lm.my); }
+}
+
+// how far in from the stage edge an item's centre must stay: its own half-size, so the whole
+// item stays on the stage. The library's grows with its scale; the panel carries its own
+function marginOf(it){
+  if (it === lib || it === fitter)
+    return { mx: Math.min(it.rw * it.s, S.w / 2), my: Math.min(it.rh * it.s, S.h / 2) };
+  const um = uiMargins();
+  return { mx: it.marginX ?? um.mx, my: it.marginY ?? um.my };
 }
 
 function clampItem(it, mx, my){
@@ -1414,6 +1467,25 @@ function pinchTips(t){
   const a = project(t.pts[4].x, t.pts[4].y);
   const b = project(t.pts[8].x, t.pts[8].y);
   return { a, b, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+// a whole fist: every finger folded into its own palm. Two thresholds (see FIST_IN / FIST_OUT)
+// so the fist holds still while the hand is closing or opening instead of flickering
+function updateFist(t){
+  const s = dist2(t.pts[0], t.pts[9]) || 1e-6;          // wrist → middle knuckle, the palm's size
+  const lim = t.fist ? FIST_OUT : FIST_IN;
+  let folded = 0;
+  for (const [tip, mcp] of [[8,5],[12,9],[16,13],[20,17]])
+    if (dist2(t.pts[tip], t.pts[mcp]) / s < lim) folded++;
+  t.fist = folded === 4;
+}
+
+// where a fist holds and grabs, in stage pixels: the middle of the palm — the wrist and the
+// four knuckles averaged, so a turning fist does not drag the item around
+function palmPoint(t){
+  let x = 0, y = 0;
+  for (const i of [0, 5, 9, 13, 17]){ const p = project(t.pts[i].x, t.pts[i].y); x += p.x; y += p.y; }
+  return { x: x / 5, y: y / 5 };
 }
 
 // both fingertips have to be inside the element itself — there is no glass to touch,
@@ -1468,7 +1540,7 @@ function hudTargets(){
 function targetAt(list, p){
   for (const tg of list){
     const box = { x: tg.x, y: tg.y, rw: tg.rw, rh: tg.rh, s: 1 };
-    if (inBox(box, p.a, PRESS_PAD) || inBox(box, p.b, PRESS_PAD)) return tg.item;
+    if (inBox(box, p.a, PRESS_PAD) && inBox(box, p.b, PRESS_PAD)) return tg.item;
   }
   return null;
 }
@@ -1485,7 +1557,7 @@ function firePress(item, hand, now){
 // or the empty stage. One ripple per pinch: the map remembers which hands are closed.
 function trackPinchClicks(live, now){
   for (const idx of [...hud.pinches.keys()])
-    if (!live.some(t => t.idx === idx)) hud.pinches.delete(idx);
+    if (!live.some(t => t.idx === idx)){ hud.pinches.delete(idx); }
   for (const t of live){
     const r = pinchRatio(t);
     if (r <= PINCH_ON){
@@ -1500,187 +1572,37 @@ function trackPinchClicks(live, now){
   }
 }
 
-/* ---------- whole-hand grab and throw ---------- */
-// how folded the four fingers are: 0 = all straight, 1 = all curled into the palm
-function fistCurl(t){
-  // per finger, measured along the finger itself (knuckle → tip over knuckle → wrist), so a
-  // twisted or sideways hand reads the same as an upright one. Folded = tip near its knuckle.
-  const p = t.pts;
-  const s = dist2(p[0], p[9]) || 1e-6;
-  let down = 0;
-  for (const [tip, mcp] of [[8,5],[12,9],[16,13],[20,17]]){
-    const reach = dist2(p[tip], p[mcp]) / s;          // 0 = folded into the palm, ~1.6 = straight
-    const toWrist = dist2(p[tip], p[0]) / s;          // folded: tip ends up nearer the wrist than the knuckle
-    const knuckle = dist2(p[mcp], p[0]) / s;
-    if (reach < FIST_FOLD || toWrist < knuckle * 0.92) down++;
-  }
-  return down / 4;
-}
-const isFist = t => fistCurl(t) >= FIST_ON;
-
-// the hand's own speed and direction, in stage px per ms, from the last ~90 ms of its path
-function handVelocity(t, now){
-  const h = t.hist;
-  if (!h || h.length < 2) return { vx: 0, vy: 0 };
-  const b = h[h.length - 1];
-  // the fastest of the last few segments: a flick is a short burst, a 60 ms average would
-  // smear it away
-  let best = { vx: 0, vy: 0 }, bestSp = 0;
-  for (let i = h.length - 2; i >= 0 && b.t - h[i].t <= 90; i--){
-    const dt = b.t - h[i].t;
-    if (dt < 8) continue;
-    const vx = (b.x - h[i].x) / dt, vy = (b.y - h[i].y) / dt;
-    const sp = Math.hypot(vx, vy);
-    if (sp > bestSp){ bestSp = sp; best = { vx, vy }; }
-  }
-  // a single fast segment (a finger snapping shut, a tracker jump) is not a flick: the
-  // throw speed is the average over the whole window, and the peak only counts if the
-  // average agrees with it
-  let avg = { vx: 0, vy: 0 };
-  for (let i = h.length - 2; i >= 0 && b.t - h[i].t <= 90; i--){
-    const dt = b.t - h[i].t;
-    if (dt >= 30){ avg = { vx: (b.x - h[i].x) / dt, vy: (b.y - h[i].y) / dt }; break; }
-  }
-  if (Math.hypot(avg.vx, avg.vy) < bestSp * 0.5) best = avg;
-  // sideways hand: the palm is edge-on, so the tracked point covers less screen distance
-  // than the hand really moved. The hand's own width (index knuckle → pinky knuckle) over
-  // its length tells how edge-on it is; boost the speed back up.
-  const p = t.pts;
-  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-  for (const q of p){ if (q.x < minX) minX = q.x; if (q.x > maxX) maxX = q.x;
-                      if (q.y < minY) minY = q.y; if (q.y > maxY) maxY = q.y; }
-  const bw = maxX - minX, bh = maxY - minY;
-  const aspect = Math.min(bw, bh) / (Math.max(bw, bh) || 1e-6);   // ~0.6 upright, ~0.2 edge-on
-  const side = clamp01((0.5 - aspect) / 0.3);
-  const gain = 1 + (SIDE_GAIN - 1) * side;
-  return { vx: best.vx * gain, vy: best.vy * gain };
+// a grab starts: the pinch point (or the middle of a fist) holds the point it landed on. One
+// item is moved at a time, and catching an item still coasting stops it where it is
+function startGrab(t, item, p, fist, now){
+  hud.grab = {
+    idx: t.idx, item, fist: !!fist,
+    dx: (item.x ?? p.x) - p.x, dy: (item.y ?? p.y) - p.y,
+    hist: [{ x: item.x ?? p.x, y: item.y ?? p.y, t: now }],
+  };
+  hud.size = null;
+  hud.throw = null;
 }
 
-function palmAtPoint(t){
-  // centre of the palm: average of the wrist and the four finger knuckles
-  let x = t.pts[0].x, y = t.pts[0].y;
-  for (const k of [5, 9, 13, 17]){ x += t.pts[k].x; y += t.pts[k].y; }
-  return project(x / 5, y / 5);
-}
-// the item under the middle of the palm (wrist → middle knuckle, halfway)
-function palmAt(list, t, pad = PRESS_PAD){
-  const p = palmAtPoint(t);
-  let best = null, bestArea = Infinity;
-  for (const tg of list){
-    const box = { x: tg.x, y: tg.y, rw: tg.rw, rh: tg.rh, s: 1 };
-    if (!inBox(box, p, pad)) continue;
-    const area = tg.rw * tg.rh;
-    if (area < bestArea){ bestArea = area; best = tg.item; }   // the topmost / smallest wins
-  }
-  return best;
-}
-
-// a thrown item keeps its speed and direction, slows by friction, bounces off the edges
-function stepFlights(dt){
-  for (let i = hud.flights.length - 1; i >= 0; i--){
-    const f = hud.flights[i], it = f.item;
-    const sp = Math.hypot(f.vx, f.vy);
-    if (sp < THROW_STOP){ hud.flights.splice(i, 1); continue; }
-    const k = Math.max(0, 1 - THROW_FRICTION * dt / sp);   // friction takes a fixed speed off
-    f.vx *= k; f.vy *= k;
-    const um = uiMargins();
-    const mx = it.marginX ?? um.mx, my = it.marginY ?? um.my;
-    let x = it.x + f.vx * dt, y = it.y + f.vy * dt;
-    if (x < mx){ x = mx; f.vx = Math.abs(f.vx) * THROW_BOUNCE; }
-    if (x > S.w - mx){ x = S.w - mx; f.vx = -Math.abs(f.vx) * THROW_BOUNCE; }
-    if (y < my){ y = my; f.vy = Math.abs(f.vy) * THROW_BOUNCE; }
-    if (y > S.h - my){ y = S.h - my; f.vy = -Math.abs(f.vy) * THROW_BOUNCE; }
-    it.x = x; it.y = y;
-    collideItem(it, f);
-    applyHud(it);
-    if (panel.open && it.name === 'SETTINGS') placePanel();
-  }
-}
-
-// two items are solid: a thrown item that reaches another one bounces off its box
-function collideItem(it, f){
-  for (const o of hud.items){
-    if (o === it || o.x == null) continue;
-    const dx = it.x - o.x, dy = it.y - o.y;
-    const ox = (it.rw * it.s + o.rw * o.s) - Math.abs(dx);
-    const oy = (it.rh * it.s + o.rh * o.s) - Math.abs(dy);
-    if (ox <= 0 || oy <= 0) continue;                       // no overlap
-    if (ox < oy){                                           // hit a side: bounce in x
-      it.x += dx >= 0 ? ox : -ox;
-      if (f) f.vx = (dx >= 0 ? 1 : -1) * Math.abs(f.vx) * THROW_BOUNCE;
-    } else {                                                // hit top/bottom: bounce in y
-      it.y += dy >= 0 ? oy : -oy;
-      if (f) f.vy = (dy >= 0 ? 1 : -1) * Math.abs(f.vy) * THROW_BOUNCE;
-    }
-  }
+// the hand let go: what the item was doing over its last THROW_WIN ms becomes a throw, and the
+// throw only starts if the item was actually moving — a slow release is a plain drop
+function releaseGrab(){
+  const g = hud.grab;
+  if (!g) return;
+  hud.grab = null; hud.size = null; hud.holds.delete(g.idx);
+  if (g.item.draggable === false) return;
+  const h = g.hist, a = h[0], b = h[h.length - 1];
+  const secs = (b.t - a.t) / 1000;
+  if (h.length < 2 || secs < 0.02) return;
+  const vx = (b.x - a.x) / secs, vy = (b.y - a.y) / secs;
+  const sp = Math.hypot(vx, vy);
+  if (sp < THROW_MIN) return;
+  const k = Math.min(1, THROW_MAX / (sp * THROW_BOOST));   // a flick too fast for the tracker is capped
+  hud.throw = { item: g.item, vx: vx * k * THROW_BOOST, vy: vy * k * THROW_BOOST };
 }
 
 function updateHud(now, dt){
   const live = state.hands.filter(t => t.fresh);
-
-  stepFlights(dt);
-
-  // whole-hand grab: a fist closes on an element and drags it at once (no hold wait); when
-  // the fist opens the item is thrown with the hand's speed and direction
-  for (const idx of [...hud.fists.keys()]){
-    const t = live.find(h => h.idx === idx);
-    if (!t || fistCurl(t) < FIST_OFF) hud.fists.delete(idx);
-  }
-  // a fist grab whose hand has left the frame: release it (and throw with the last speed)
-  if (hud.grab && hud.grab.fist && !live.some(t => t.idx === hud.grab.idx)){
-    const g = hud.grab;
-    g.lost = (g.lost || 0) + dt;
-    if (g.lost >= GRAB_LOST_MS){
-      const v = g.lastV || { vx: 0, vy: 0 };
-      let sp = Math.hypot(v.vx, v.vy);
-      if (sp >= FLICK_MIN){ v.vx *= FLICK_GAIN; v.vy *= FLICK_GAIN; sp *= FLICK_GAIN; }
-      if (sp > THROW_MAX){ v.vx *= THROW_MAX / sp; v.vy *= THROW_MAX / sp; sp = THROW_MAX; }
-      if (sp >= THROW_MIN) hud.flights.push({ item: g.item, vx: v.vx, vy: v.vy });
-      hud.grab = null; hud.size = null; hud.holds.delete(g.idx);
-    }
-  }
-  for (const t of live){
-    const g = hud.grab;
-    if (g && g.idx === t.idx && g.fist){
-      const curl = fistCurl(t);
-      if (curl < FIST_OFF){
-        g.lost = (g.lost || 0) + dt;
-        if (g.lost < GRAB_LOST_MS) continue;      // a flicker or a twist does not drop the grab
-      } else {
-        g.lost = 0;
-        g.peak = Math.max(g.peak || 0, curl);     // remember how closed the fist got
-      }
-      if (g.lost >= GRAB_LOST_MS){
-        // a hand that is still closing (curl at or above the peak it reached while holding)
-        // has not opened: it is just squeezing harder, so keep the grab
-        if (curl >= (g.peak || 0) - 0.02){ g.lost = 0; continue; }
-        // the hand has just opened: throw with the speed it had while it was still carrying
-        const v = g.lastV || handVelocity(t, now);
-        let sp = Math.hypot(v.vx, v.vy);
-        // a flick (a fast burst right at the release) throws harder than a plain carry
-        if (sp >= FLICK_MIN){ v.vx *= FLICK_GAIN; v.vy *= FLICK_GAIN; sp *= FLICK_GAIN; }
-        if (sp > THROW_MAX){ v.vx *= THROW_MAX / sp; v.vy *= THROW_MAX / sp; sp = THROW_MAX; }
-        if (sp >= THROW_MIN) hud.flights.push({ item: g.item, vx: v.vx, vy: v.vy });
-        hud.grab = null; hud.size = null; hud.holds.delete(t.idx);
-      }
-      continue;
-    }
-    if (hud.fists.has(t.idx)) continue;
-    if (hud.size && t.idx === hud.size.idx) continue;       // that fist is sizing a held item
-    if (fistCurl(t) < FIST_ON) continue;
-    if (fistCurl(t) < FIST_HOLD) continue;                  // a half-open hand never grabs
-    // a fully closed fist also touches thumb to index — that is a grab, not a pinch click.
-    // Only a hand that is NOT a fist can be vetoed as a pinch.
-    if (pinchRatio(t) <= PINCH_ON && fistCurl(t) < FIST_ON) continue;
-    hud.fists.set(t.idx, true);
-    if (hud.grab) continue;
-    const hit = palmAt(hudTargets(), t, FIST_PAD);
-    if (!hit || hit.draggable === false) continue;
-    const p = palmAtPoint(t);
-    hud.grab = { idx: t.idx, item: hit, dx: (hit.x ?? 0) - p.x, dy: (hit.y ?? 0) - p.y, fist: true };
-    hud.size = null;
-    hud.flights = hud.flights.filter(f => f.item !== hit);   // catching a flying item stops it
-  }
 
   // a hand that left the frame lets go of whatever it was pinching
   for (const idx of [...hud.holds.keys()])
@@ -1689,62 +1611,69 @@ function updateHud(now, dt){
   trackPinchClicks(live, now);       // every pinch — button or empty stage — leaves its circle
   updateLibrary(live, now);          // the two-hand diamond → rectangle opens the app library
 
-  // the dragging hand moves the item — it never scales anything
+  // the dragging hand moves the item — it never scales anything. A pinch drag holds while the
+  // fingers stay closed, a fist grab while the hand stays a fist; either release can throw
   const g = hud.grab;
-  if (g && !g.fist){
+  if (g){
     const hand = live.find(t => t.idx === g.idx);
-    const ratio = hand ? pinchRatio(hand) : 1;
-    if (!hand){
-      g.lost = (g.lost || 0) + dt;
-      if (g.lost >= GRAB_LOST_MS){ hud.grab = null; hud.size = null; hud.holds.delete(g.idx); }
-    }
-    else if (ratio > GRAB_OFF){
-      g.lost = (g.lost || 0) + dt;
-      if (g.lost >= GRAB_LOST_MS){ hud.grab = null; hud.size = null; hud.holds.delete(g.idx); }
-    }
-    if (hud.grab === g){
-      const it = g.item, p = g.fist ? palmAtPoint(hand) : pinchTips(hand);
+    const held = !!hand && (g.fist ? !!hand.fist : pinchRatio(hand) <= GRAB_OFF);
+    if (!held) releaseGrab();
+    else {
+      const it = g.item, p = g.fist ? palmPoint(hand) : pinchTips(hand);
       sizeHud(live, it, dt, p);                             // a second pinch = two-hand size
       const sz = hud.size;
       // one hand drags the item; two hands carry it by the point between them. The grabbed
       // point stays glued to the pinch — no smoothing, so the item is always under the fingers
-      const um = uiMargins();
-      const mx = it.marginX ?? um.mx, my = it.marginY ?? um.my;
+      const m = marginOf(it), mx = m.mx, my = m.my;
       const tx = sz ? sz.tx : p.x + g.dx, ty = sz ? sz.ty : p.y + g.dy;
       it.x = clamp(tx, mx, Math.max(mx, S.w - mx));
       it.y = clamp(ty, my, Math.max(my, S.h - my));
-      collideItem(it, null);
       applyHud(it);
       if (panel.open && it.name === 'SETTINGS') placePanel();   // the popup rides the gear
+      // the item's own travel is the throw: a flick release carries on, a still release does not
+      g.hist.push({ x: it.x, y: it.y, t: now });
+      while (g.hist.length > 2 && now - g.hist[0].t > THROW_WIN) g.hist.shift();
     }
-  } else if (g && g.fist){
-    // the fist carries the item by the palm; the grabbed point stays glued to the palm.
-    // A second hand (pinch OR fist) on the item sizes it: pull the hands apart to grow,
-    // push them together to shrink.
-    const hand = live.find(t => t.idx === g.idx);
-    if (hand){
-      g.lastV = handVelocity(hand, now);
-      const it = g.item, p = palmAtPoint(hand);
-      sizeHud(live, it, dt, p, true);
-      const sz = hud.size;
-      const um = uiMargins();
-      const mx = it.marginX ?? um.mx, my = it.marginY ?? um.my;
-      const tx = sz ? sz.tx : p.x + g.dx, ty = sz ? sz.ty : p.y + g.dy;
-      it.x = clamp(tx, mx, Math.max(mx, S.w - mx));
-      it.y = clamp(ty, my, Math.max(my, S.h - my));
-      collideItem(it, null);
+  }
+
+  // a thrown item coasts on its own speed, slowed by friction, until it stops. An edge bounces
+  // it back at THROW_BOUNCE of its speed (the gesture build, v71) instead of stopping it dead
+  const th = hud.throw;
+  if (th){
+    const it = th.item, k = Math.pow(THROW_FRICTION, dt / 16.7);
+    th.vx *= k; th.vy *= k;
+    const m = marginOf(it), mx = m.mx, my = m.my;
+    const nx = it.x + th.vx * dt / 1000, ny = it.y + th.vy * dt / 1000;
+    const cx = clamp(nx, mx, Math.max(mx, S.w - mx));
+    const cy = clamp(ny, my, Math.max(my, S.h - my));
+    if (cx !== nx) th.vx = -th.vx * THROW_BOUNCE;         // the edge bounces the item back
+    if (cy !== ny) th.vy = -th.vy * THROW_BOUNCE;
+    if (cx !== it.x || cy !== it.y){
+      it.x = cx; it.y = cy;
       applyHud(it);
       if (panel.open && it.name === 'SETTINGS') placePanel();
     }
+    if (Math.hypot(th.vx, th.vy) < THROW_MIN) hud.throw = null;
   }
 
   const targets = hudTargets();
 
   // every other hand: a pinch on an element presses it; keep the pinch closed on that
-  // element and the press turns into a drag of it
+  // element and the press turns into a drag of it. A whole fist grabs the element under the
+  // palm the moment it closes — no hold, and a fist never presses anything
   for (const t of live){
     if (hud.grab && t.idx === hud.grab.idx) continue;
     if (hud.size && t.idx === hud.size.idx) continue;       // that hand is sizing a held item
+
+    if (t.fist){
+      hud.holds.delete(t.idx);
+      if (hud.grab || hud.size) continue;                   // one item at a time
+      const pp = palmPoint(t);
+      const hit = targetAt(targets, { a: pp, b: pp });
+      if (hit && hit.draggable !== false) startGrab(t, hit, pp, true, now);
+      continue;
+    }
+
     const r = pinchRatio(t);
     const h = hud.holds.get(t.idx);
 
@@ -1756,19 +1685,18 @@ function updateHud(now, dt){
         const p = pinchTips(t);
         // the fingers have to still be on the element for the press to become a drag
         if (!inBox(h.item, p.a, PRESS_PAD) || !inBox(h.item, p.b, PRESS_PAD)) continue;
-        hud.grab = { idx: t.idx, item: h.item, dx: h.ox, dy: h.oy };
-        hud.size = null;
+        startGrab(t, h.item, p, false, now);
       }
       continue;
     }
 
-    if (r > GRAB_OFF) continue;                             // not pinching (same slack as the grab)
+    if (r >= PINCH_ON) continue;                            // not pinching
     const p = pinchTips(t);
     const hit = targetAt(targets, p);
     if (!hit) continue;                                     // pinched empty stage: nothing
     // remember where on the element the fingers landed, so the drag keeps that point
     // under the pinch instead of floating the element somewhere near the hand
-    hud.holds.set(t.idx, { item: hit, since: now, ox: (hit.x ?? 0) - p.x, oy: (hit.y ?? 0) - p.y });
+    hud.holds.set(t.idx, { item: hit, since: now });
     if (!hit.pressOnRelease) firePress(hit, t, now);        // pinch = press, right away
   }
 }
@@ -1778,23 +1706,20 @@ function updateHud(now, dt){
 // it. The distance between the two pinch points is the handle (relative to the distance at
 // engage), and the item rides the midpoint between the hands. Either hand lets go by
 // opening; the size then stays where it is.
-function sizeHud(live, it, dt, gp, fistMode = false){
+function sizeHud(live, it, dt, gp){
   if (it.scalable === false) return;         // the settings rows and the panel keep their size
   const sz = hud.size, g = hud.grab;
-  const handPoint = (h, fist) => fist ? palmAtPoint(h) : pinchTips(h);
-  const handOn = (h, fist) => fist ? fistCurl(h) >= FIST_OFF : pinchRatio(h) <= GRAB_OFF;
-  const szFist = () => !!(hud.size && hud.size.fist);
   if (sz){
     const hand = live.find(t => t.idx === sz.idx);
-    const on = !!hand && handOn(hand, szFist());
+    const on = !!hand && pinchRatio(hand) <= GRAB_OFF;
     if (on){
       sz.out = 0;
-      const p = handPoint(hand, szFist());
+      const p = pinchTips(hand);
       const d = Math.max(24, Math.hypot(p.x - gp.x, p.y - gp.y));
       const want = Math.max(0.35, sz.s0 * Math.pow(d / sz.d0, SIZE_DAMP));   // damped — no upper limit
       it.s += (want - it.s) * Math.min(1, dt / SIZE_SMOOTH);
-      sz.tx = gp.x + sz.ox;                                 // the item stays on the grabbing hand
-      sz.ty = gp.y + sz.oy;
+      sz.tx = (p.x + gp.x) / 2 + sz.ox;                     // the item rides between the hands
+      sz.ty = (p.y + gp.y) / 2 + sz.oy;
       return;
     }
     sz.out = (sz.out || 0) + dt;
@@ -1804,20 +1729,13 @@ function sizeHud(live, it, dt, gp, fistMode = false){
   if (!g) return;
   for (const t of live){
     if (t.idx === g.idx) continue;                          // the holding hand only moves
-    // the free hand engages with a pinch ANYWHERE on the stage (our grab is the whole hand,
-    // so the free hand does not have to land on the item), or with a fist whose palm is on it
-    let p = null, fist = false;
-    if (pinchRatio(t) <= PINCH_ON){
-      p = pinchTips(t);
-    } else if (fistMode && fistCurl(t) >= FIST_OFF){
-      const pp = palmAtPoint(t);
-      if (inBox(it, pp, SIZE_PAD * 2)){ p = pp; fist = true; }
-    }
-    if (!p) continue;
+    if (pinchRatio(t) >= PINCH_ON) continue;                // the second hand has to pinch the item too
+    const p = pinchTips(t);
+    if (!inBox(it, p.a, SIZE_PAD) || !inBox(it, p.b, SIZE_PAD)) continue;   // and pinch it on the item
     const d0 = Math.max(24, Math.hypot(p.x - gp.x, p.y - gp.y));
-    hud.size = { idx: t.idx, s0: it.s, d0, ox: it.x - gp.x, oy: it.y - gp.y,
-                 out: 0, tx: it.x, ty: it.y, fist };
-    if (fist) hud.fists.set(t.idx, true);
+    const mx = (p.x + gp.x) / 2, my = (p.y + gp.y) / 2;
+    hud.size = { idx: t.idx, s0: it.s, d0, ox: it.x - mx, oy: it.y - my,
+                 out: 0, tx: it.x, ty: it.y };
     hud.holds.delete(t.idx);                                // that hand holds the size, not a press
     return;
   }
@@ -1833,16 +1751,20 @@ function drawHudGrab(now){
     for (const t of state.hands){
       if (!t.fresh || t.idx === g.idx) continue;
       if (pinchRatio(t) >= PINCH_ON) continue;
-      ready = true; break;
+      const p = pinchTips(t);
+      if (inBox(it, p.a, SIZE_PAD) && inBox(it, p.b, SIZE_PAD)){ ready = true; break; }
     }
   }
   const rad = Math.max(it.rw, it.rh) * it.s + 16;
   ctx.save();
-  ctx.strokeStyle = sizing ? 'rgba(255,255,255,.9)' : ready ? 'rgba(160,255,190,.85)' : 'rgba(105,242,255,.8)';
-  ctx.lineWidth = sizing ? 2 : 1.5;
+  ctx.strokeStyle = sizing ? '#FFFFFF' : ready ? 'rgba(160,255,190,.95)' : 'rgba(105,242,255,.95)';
+  ctx.lineWidth = sizing ? 3 : 2.2;
+  ctx.setLineDash([7, 8]);
+  ctx.lineDashOffset = -(now / 55) % 15;
   ctx.beginPath();
   ctx.arc(it.x, it.y, rad, 0, Math.PI * 2);
   ctx.stroke();
+  ctx.setLineDash([]);
   // a small arc marks the size job, plus a line between the two hands being pulled apart
   if (sizing){
     ctx.strokeStyle = 'rgba(105,242,255,.9)';
@@ -1852,10 +1774,10 @@ function drawHudGrab(now){
     const gh = state.hands.find(t => t.fresh && t.idx === g.idx);
     const sh = state.hands.find(t => t.fresh && t.idx === hud.size.idx);
     if (gh && sh){
-      const a = g.fist ? palmAtPoint(gh) : pinchTips(gh), b = g.fist ? palmAtPoint(sh) : pinchTips(sh);
-      ctx.strokeStyle = 'rgba(105,242,255,.7)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([2, 7]);
+      const a = pinchTips(gh), b = pinchTips(sh);
+      ctx.strokeStyle = 'rgba(105,242,255,.9)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([3, 7]);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -1865,7 +1787,7 @@ function drawHudGrab(now){
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   const sz = it.scalable === false ? '' : '  ×' + it.s.toFixed(2);
-  ctx.fillText(it.name + sz + (sizing ? '  ·  SIZE' : ready ? '  ·  SIZE READY' : ''), it.x, it.y - rad - 8);
+  ctx.fillText(it.name + sz + (g.fist ? '  ·  FIST' : sizing ? '  ·  SIZE' : ready ? '  ·  SIZE READY' : ''), it.x, it.y - rad - 8);
   ctx.restore();
 }
 
@@ -1884,7 +1806,6 @@ async function startCamera(){
       audio:false,
       video:{ facingMode:{ ideal:'user' }, width:{ ideal:1280 }, height:{ ideal:720 }, frameRate:{ ideal:30 } }
     });
-    // no microphone: the clap is read from the camera frames (trackClap)
     video.srcObject = stream;
     await video.play().catch(()=>{});
     if (!video.videoWidth) await new Promise(r => video.onloadedmetadata = r);
@@ -1907,9 +1828,9 @@ async function startTracker(){
       baseOptions:{ modelAssetPath: MODEL_URL, delegate:'GPU' },
       runningMode:'VIDEO',
       numHands:2,
-      minHandDetectionConfidence:0.3,
-      minHandPresenceConfidence:0.3,
-      minTrackingConfidence:0.3
+      minHandDetectionConfidence:0.5,
+      minHandPresenceConfidence:0.5,
+      minTrackingConfidence:0.5
     };
     try{
       landmarker = await HandLandmarker.createFromOptions(fileset, opts);
@@ -1932,19 +1853,6 @@ async function startTracker(){
 // stays in frame.
 const HAND_JUMP = 0.34;                       // normalized frame units a hand may move per frame
 
-// Each hand gets a side and a name. MediaPipe's handedness label is mirrored (the camera
-// sees a mirror image), so flip it: a hand on the left of the picture is the LEFT hand.
-// The side is sticky: once a track is LEFT it stays LEFT, so a flicker of the classifier
-// cannot swap the two hands' fingers mid-grab.
-const FINGER_NAMES = ['thumb', 'index', 'middle', 'ring', 'pinky'];
-const SIDE_NAMES = ['LEFT', 'RIGHT'];
-function sideOf(cat){
-  const l = (cat?.categoryName || cat?.displayName || '').toLowerCase();
-  if (l === 'left') return 'RIGHT';            // mirrored image: MediaPipe's "Left" is the right hand
-  if (l === 'right') return 'LEFT';
-  return null;
-}
-
 function matchTracks(seen, tracks){
   const pairs = [];
   seen.forEach((lm, i) => { for (const t of tracks) pairs.push({ i, t, d: dist2(lm[0], t.pts[0]) }); });
@@ -1959,14 +1867,14 @@ function matchTracks(seen, tracks){
 }
 
 /* ---------- crossed hands: tracking off / on ---------- */
-/* Read from the CAMERA, not the mic. Crossed = the two hands overlap: the palm centres are
-   close (CROSS_NEAR hand units) and the line between them is roughly horizontal (the hands
-   are side by side, one over the other).
+/* Read from the CAMERA, not the mic (ported from the gesture build, v71). Crossed = the two
+   hands overlap: the palm centres are close (CROSS_NEAR palm lengths) and the line between
+   them is roughly horizontal (the hands are side by side, one over the other).
    OFF: hold the cross for CROSS_HOLD_MS.
    ON:  only the way out of a cross — the hands must have been crossed, then open out
         (CROSS_OPEN_MS apart). Putting the hands together from apart never turns it on.
    After any toggle the other gesture is ignored for CROSS_LOCK_MS. */
-const CROSS_NEAR    = 1.9;    // palm centres this close (hand units) = the hands overlap
+const CROSS_NEAR    = 1.9;    // palm centres this close (palm lengths) = the hands overlap
 const CROSS_HOLD_MS = 350;    // hold the cross this long = tracking off
 const CROSS_OPEN_MS = 250;    // hands apart this long after a cross = tracking on
 const CROSS_LOST_MS = 260;    // a hand that drops out this soon = the cross is still held
@@ -1983,7 +1891,7 @@ function setTracking(on, now){
   state.tracking = on;
   cross.lockUntil = now + CROSS_LOCK_MS;      // no toggle back for 3 s
   if (!on){
-    hud.grab = null; hud.size = null; hud.holds.clear(); hud.pinches.clear(); hud.fists.clear();
+    hud.grab = null; hud.size = null; hud.holds.clear(); hud.pinches.clear();
     fx.clicks.length = 0;
   }
   actionFlash(on ? 'TRACKING ON' : 'TRACKING OFF');
@@ -2036,8 +1944,7 @@ function updateHands(res, now){
   seen.forEach((lm, i) => {
     let track = matched.get(i);
     if (!track){
-      track = { idx: nextKey++, pts: lm.map(p => ({ x:p.x, y:p.y, z:p.z })), alpha:0, lastSeen:now, fresh:true,
-                side: sideOf(handed[i]) || (state.hands.some(t => t.side === 'LEFT') ? 'RIGHT' : 'LEFT') };
+      track = { idx: nextKey++, pts: lm.map(p => ({ x:p.x, y:p.y, z:p.z })), alpha:0, lastSeen:now, fresh:true };
       state.hands.push(track);
     }
     track.fresh = true;
@@ -2055,21 +1962,9 @@ function updateHands(res, now){
     }
     const cat = handed[i]?.[0];
     track.score = cat?.score ?? 0;
-    const sd = sideOf(cat);
-    if (sd && !track.side) track.side = sd;      // first confident read wins; never flips later
-    track.name = (track.side || 'LEFT') + ' HAND';
-    // path history for the throw: the palm point every frame, last ~120 ms
-    const pp = project((track.pts[0].x + track.pts[9].x) / 2, (track.pts[0].y + track.pts[9].y) / 2);
-    (track.hist ||= []).push({ t: now, x: pp.x, y: pp.y });
-    while (track.hist.length > 2 && now - track.hist[0].t > 120) track.hist.shift();
     track.fingers = fingersUp(track.pts);
     track.count   = track.fingers.reduce((n, v) => n + (v ? 1 : 0), 0);
-    // every finger has its own name and its own value: 1 = up, 0 = down, plus how folded
-    // it is (0 = straight, 1 = in the palm) so a gesture can read one finger on its own
-    track.finger = {};
-    FINGER_NAMES.forEach((nm, k) => {
-      track.finger[nm] = { up: !!track.fingers[k], curl: fingerCurl(track.pts, k) };
-    });
+    updateFist(track);                            // whole fist = an instant grab
   });
 
   for (let i = state.hands.length - 1; i >= 0; i--){
@@ -2079,9 +1974,12 @@ function updateHands(res, now){
 }
 
 /* ---------- drawing ---------- */
-/* The window is the whole browser: the camera feed cover-fills the stage, so the hands
-   track across the entire window and project() maps them there. The buttons live inside a
-   smaller area than that (UI_INSET), which is where every HUD element is clamped to. */
+/* The camera feed is not turned with the mirror: it stands upright on the screen, whole and
+   uncropped, and project() maps the hands back through the stage's 90° turn. The buttons live
+   inside a smaller area than the screen (UI_INSET), which is where every HUD element is clamped. */
+// the stage is turned 90° anticlockwise while the HUD is vertical (state.hudVertical, the HUD
+// VERT row), so what was the design's right side is the top of the screen and its top is the
+// screen's left; turned off, the HUD is the regular horizontal one
 const UI_INSET = 0.12;                   // fraction of the stage kept clear around the buttons
 const uiMargins = () => ({ mx: Math.max(34, S.w * UI_INSET), my: Math.max(26, S.h * UI_INSET) });
 let S = { w:0, h:0, dpr:1, rot:false, cam:{ x:0, y:0, w:0, h:0, scale:1 } };
@@ -2099,7 +1997,6 @@ function layoutCamera(){
     const dw = vw * scale, dh = vh * scale;
     const sx = (S.w - dw) / 2, sy = (S.h - dh) / 2;
     S.cam = { sx, sy, w: dw, h: dh, scale, stage:true };
-    video.style.left = '0px'; video.style.top = '0px';
     video.style.width  = dw + 'px';
     video.style.height = dh + 'px';
     video.style.transform = 'translate(' + (sx + dw) + 'px,' + sy + 'px) scaleX(-1)';
@@ -2112,7 +2009,6 @@ function layoutCamera(){
   const dw = vw * scale, dh = vh * scale;
   const sx = (W - dw) / 2, sy = (H - dh) / 2;        // its rect on the screen, centred
   S.cam = { sx, sy, w: dw, h: dh, scale, stage:false };
-  video.style.left = '0px'; video.style.top = '0px';
   video.style.width  = dw + 'px';
   video.style.height = dh + 'px';
   // #stage is turned 90° anticlockwise, so the video is turned 90° back inside it
@@ -2172,16 +2068,20 @@ function drawHand(track, now){
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // bones
-  ctx.strokeStyle = 'rgba(105,242,255,.92)';
-  ctx.shadowColor = 'rgba(105,242,255,.9)';
-  ctx.shadowBlur = 22 * unit;
-  ctx.lineWidth = 3.4 * unit;
+  // bones: a black pass first, then the neon over it, so the hand reads against a bright room
   ctx.beginPath();
   for (const [a,b] of HAND_CONNECTIONS){
     ctx.moveTo(pts[a].x, pts[a].y);
     ctx.lineTo(pts[b].x, pts[b].y);
   }
+  ctx.strokeStyle = 'rgba(0,0,0,.88)';
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 10 * unit;
+  ctx.stroke();
+  ctx.strokeStyle = '#69F2FF';
+  ctx.shadowColor = 'rgba(105,242,255,1)';
+  ctx.shadowBlur = 28 * unit;
+  ctx.lineWidth = 5 * unit;
   ctx.stroke();
 
   // joints
@@ -2190,7 +2090,7 @@ function drawHand(track, now){
   for (let i = 0; i < pts.length; i++){
     if (TIPS.includes(i)) continue;
     ctx.beginPath();
-    ctx.arc(pts[i].x, pts[i].y, 2.6 * unit, 0, Math.PI * 2);
+    ctx.arc(pts[i].x, pts[i].y, 3.2 * unit, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -2204,8 +2104,8 @@ function drawHand(track, now){
     ctx.beginPath();
     ctx.arc(p.x, p.y, (up ? 5.6 : 4) * unit, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = up ? 'rgba(105,242,255,.95)' : 'rgba(105,242,255,.3)';
-    ctx.lineWidth = (up ? 1.8 : 1) * unit;
+    ctx.strokeStyle = up ? 'rgba(105,242,255,1)' : 'rgba(105,242,255,.4)';
+    ctx.lineWidth = (up ? 2.6 : 1.6) * unit;
     ctx.shadowBlur = (up ? 24 : 9) * unit;
     ctx.beginPath();
     ctx.arc(p.x, p.y, (up ? 13 : 9) * unit, 0, Math.PI * 2);
@@ -2228,11 +2128,11 @@ function drawDistLine(track, now){
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(255,255,255,.9)';
-  ctx.shadowColor = 'rgba(105,242,255,.95)';
-  ctx.shadowBlur = 16 * unit;
-  ctx.lineWidth = 2 * unit;
-  ctx.setLineDash([7 * unit, 6 * unit]);
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.shadowColor = 'rgba(105,242,255,1)';
+  ctx.shadowBlur = 22 * unit;
+  ctx.lineWidth = 3.2 * unit;
+  ctx.setLineDash([8 * unit, 7 * unit]);
   ctx.beginPath();
   ctx.moveTo(a.x, a.y);
   ctx.lineTo(b.x, b.y);
@@ -2296,6 +2196,11 @@ function drawToast(now){
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `500 ${Math.round(14 * unit)}px ui-rounded, -apple-system, system-ui, sans-serif`;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 7 * unit;
+  ctx.strokeStyle = 'rgba(0,0,0,.92)';                       // black outline round the toast
+  ctx.shadowBlur = 0;
+  ctx.strokeText(flash.msg, S.w / 2, S.h - Math.max(120, S.h * 0.18));
   ctx.fillStyle = '#FFFFFF';
   ctx.shadowColor = 'rgba(105,242,255,.95)';
   ctx.shadowBlur = 26 * unit;
@@ -2324,8 +2229,6 @@ function draw(now){
       'fps ' + state.fps.toFixed(0) +
       '\ndetect ' + state.detectMs.toFixed(1) + ' ms' +
       '\nhands ' + state.handsSeen +
-      state.hands.filter(t => t.fresh).map(t =>
-        '\n' + (t.name || '?') + ' ' + FINGER_NAMES.map(n => t.finger?.[n]?.up ? n[0].toUpperCase() : n[0]).join('')).join('') +
       '\n' + S.w + '×' + S.h + ' @' + S.dpr.toFixed(1);
   }
 }
@@ -2342,19 +2245,18 @@ function tick(now){
     lastVideoTime = video.currentTime;
     const t0 = performance.now();
     try{
-      // detection always runs — off only hides the hands and blocks interaction, so the
-      // snap can still be read to turn tracking back on
       updateHands(landmarker.detectForVideo(video, now), now);
     }catch(err){ console.warn('detect failed', err); }
     state.detectMs = performance.now() - t0;
   }
+  trackClap(now);                 // crossed hands held = tracking off; apart again = on
+
   // Fitter's pose model runs only while Fitter is on the stage
   if (fitter.open && pose && video.readyState >= 2 && video.currentTime !== lastPoseTime){
     lastPoseTime = video.currentTime;
     try{ updatePose(pose.detectForVideo(video, now), now); }
     catch(err){ console.warn('pose detect failed', err); }
   }
-  trackClap(now);
 
   draw(now);
 }
@@ -2370,6 +2272,8 @@ function tickClock(){
 }
 tickClock();
 setInterval(tickClock, 5000);
+updateCountdown();
+setInterval(updateCountdown, 1000);              // the ring empties minute by minute
 setInterval(() => { if (sched.open) renderSched(); }, 20000);   // the timetable keeps up
 
 /* ---------- boot ---------- */
@@ -2377,8 +2281,9 @@ window.addEventListener('resize', resize, { passive:true });
 window.addEventListener('orientationchange', () => setTimeout(resize, 250));
 document.addEventListener('gesturestart', e => e.preventDefault());
 
+resize();              // the stage is turned and sized first, so the measurements are true
 measureHud();
-resize();
+clampHud();
 requestAnimationFrame(tick);
 
 (async () => {
