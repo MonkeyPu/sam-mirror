@@ -184,7 +184,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v42</span></div>
+  <div id="mark">SAM<span id="ver">v43</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -578,13 +578,12 @@ function toggleSched(){
 /* ---------- the app library — two hands draw its rectangle ---------- */
 /* Touch the two hands together so the thumb tips meet and the index tips meet — a diamond,
    whichever hand is on top. That arms it. Pull the hands apart: the rectangle the four
-   fingertips span is the library, and it opens where they left it once they hold it still
-   (LIB_SETTLE) or drop their hands. No pinch on top of the touch: the touch itself is the
-   gesture, and the box is only the four fingertips. */
+   fingertips span is the library, and it is SET by closing both pinches (index onto thumb on
+   each hand) — the box is frozen at the size it had while the fingers were still open, so the
+   pinch does not shrink it. Letting the hands go drops the drawing instead. */
 const LIB_TOUCH   = 0.70;   // the diamond: thumb tip ↔ thumb tip and index tip ↔ index tip, in palm lengths
 const LIB_MIN_W   = 150;    // px — the smallest rectangle that counts as drawn
 const LIB_MIN_H   = 130;
-const LIB_SETTLE  = 260;    // ms the hands must hold the rectangle still for it to open on its own
 const LIB_GRACE   = 320;    // ms the drawing survives a hand the tracker has lost
 const LIB_ABORT   = 2500;   // ms hands apart with nothing big drawn: the half-made gesture is dropped
 const LIB_COOL    = 900;    // ms after opening before the gesture may open it again
@@ -596,7 +595,7 @@ const lib = {
   el: libEl, name: 'LIBRARY', x: null, y: null, s: 1, rw: 0, rh: 0, open: false,
   scalable: false, pressOnRelease: true, openedAt: -1e9, marginX: 0, marginY: 0,
 };
-const libG = { armed: false, still: 0, seen: 0, apart: 0, box: null, last: null, dbg: null };  // the gesture being drawn
+const libG = { armed: false, seen: 0, apart: 0, box: null, dbg: null };  // the gesture being drawn
 
 // the rectangle the hands drew, in stage pixels, becomes the library
 function openLib(box, now){
@@ -635,16 +634,19 @@ function tipsOf(t){
 // the drawing is over: the rectangle the hands drew becomes the library, if it is big enough
 function finishLib(now){
   const b = libG.box;
-  libG.armed = false; libG.box = null; libG.last = null;
+  dropLib();
   if (b && b.w >= LIB_MIN_W && b.h >= LIB_MIN_H) openLib(b, now);
 }
+
+// the drawing is given up: a hand was lost, nothing big was drawn, or the library opened
+function dropLib(){ libG.armed = false; libG.box = null; }
 
 function updateLibrary(live, now){
   const G = libG;
   // while the library is open the gesture is dead: drawing another rectangle would only move
   // it around, so a half-made gesture is dropped and nothing arms
   if (lib.open){
-    if (G.armed){ G.armed = false; G.box = null; G.last = null; }
+    if (G.armed) dropLib();
     return;
   }
   const two = live.length === 2 && !hud.grab && !hud.size;   // hands busy with an item are not drawing
@@ -655,35 +657,38 @@ function updateLibrary(live, now){
     const same  = Math.max(dist2(A.p4, B.p4), dist2(A.p8, B.p8)) / span;   // thumb↔thumb, index↔index
     const cross = Math.max(dist2(A.p4, B.p8), dist2(A.p8, B.p4)) / span;   // the same diamond the other way up
     const touch = Math.min(same, cross);
-    G.dbg = { touch, at: { x: (A.p8.x + B.p8.x) / 2, y: (A.p8.y + B.p8.y) / 2 } };
+    G.dbg = { touch, pinch: [pinchRatio(live[0]), pinchRatio(live[1])],
+              at: { x: (A.p8.x + B.p8.x) / 2, y: (A.p8.y + B.p8.y) / 2 } };
 
     if (!G.armed){
       // the diamond: thumb tips together and index tips together, whichever hand is on top
       if (touch < LIB_TOUCH && now - lib.openedAt > LIB_COOL){
-        G.armed = true; G.still = now; G.seen = now; G.apart = now; G.box = null; G.last = null;
+        G.armed = true; G.seen = now; G.apart = now; G.box = null;
       }
       return;
     }
 
     G.seen = now;
-    // the rectangle the four fingertips span, in stage pixels
-    const x0 = Math.min(A.p4.x, A.p8.x, B.p4.x, B.p8.x), x1 = Math.max(A.p4.x, A.p8.x, B.p4.x, B.p8.x);
-    const y0 = Math.min(A.p4.y, A.p8.y, B.p4.y, B.p8.y), y1 = Math.max(A.p4.y, A.p8.y, B.p4.y, B.p8.y);
-    const box = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
-    if (!G.last || Math.abs(G.last.w - box.w) > 6 || Math.abs(G.last.h - box.h) > 6) G.still = now;
-    G.last = box; G.box = box;
+    // the rectangle the four fingertips span, in stage pixels — taken only while the fingers are
+    // open, so a closing pinch does not shrink the box the hands drew
+    if (G.dbg.pinch[0] > GRAB_OFF || G.dbg.pinch[1] > GRAB_OFF || !G.box){
+      const x0 = Math.min(A.p4.x, A.p8.x, B.p4.x, B.p8.x), x1 = Math.max(A.p4.x, A.p8.x, B.p4.x, B.p8.x);
+      const y0 = Math.min(A.p4.y, A.p8.y, B.p4.y, B.p8.y), y1 = Math.max(A.p4.y, A.p8.y, B.p4.y, B.p8.y);
+      G.box = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
+    }
     if (touch < LIB_TOUCH) G.apart = now;              // still touching: nothing is given up yet
   } else if (G.armed){
-    if (now - G.seen > LIB_GRACE){ finishLib(now); return; }   // the hands let go: the drawing is done
+    if (now - G.seen > LIB_GRACE){ dropLib(); return; } // the hands are gone: the drawing is dropped
   } else return;
 
   const b = G.box;
   if (!b) return;
   const big = b.w >= LIB_MIN_W && b.h >= LIB_MIN_H;
-  if (big && now - G.still >= LIB_SETTLE) finishLib(now);      // held still: that is the rectangle
-  else if (!big && now - G.apart > LIB_ABORT){                 // apart, cramped, long ago: drop it
-    G.armed = false; G.box = null; G.last = null;
+  if (two && G.dbg.pinch[0] <= PINCH_ON && G.dbg.pinch[1] <= PINCH_ON){
+    if (big) finishLib(now);                           // both hands pinched: that is the rectangle
+    return;
   }
+  if (!big && now - G.apart > LIB_ABORT) dropLib();    // apart, nothing big drawn, long ago: drop it
 }
 
 // while the hands are drawing, the rectangle they span is outlined on the mirror
@@ -718,6 +723,8 @@ function drawLibDbg(){
     d.at.x, d.at.y - 58 * unit);
   ctx.fillText(b ? 'box ' + Math.round(b.w) + '×' + Math.round(b.h)
                  : 'box –  ' + LIB_MIN_W + '×' + LIB_MIN_H, d.at.x, d.at.y - 38 * unit);
+  if (d.pinch) ctx.fillText('pinch ' + d.pinch[0].toFixed(2) + ' / ' + d.pinch[1].toFixed(2) +
+                            '  ≤ ' + PINCH_ON.toFixed(2), d.at.x, d.at.y - 18 * unit);
   ctx.restore();
 }
 
