@@ -65,8 +65,22 @@
     transition:opacity .2s ease,background .2s ease,box-shadow .2s ease,border-color .2s ease;
   }
   #gear{right:calc(var(--sw) * .12 + 6px)}
-  #schedbtn{left:calc(50% - 22px)}     /* measureHud reads the centre, so 50% is the stage middle */
-  #gear svg,#schedbtn svg{width:25px;height:25px;display:block}
+  /* measureHud reads the centre, so 50% is the stage middle */
+  #schedbtn{left:calc(50% - 25px);width:50px;height:50px;gap:1px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #gear svg{width:25px;height:25px;display:block}
+  #schedbtn .ic{width:19px;height:19px;display:block}
+  /* the countdown ring around the schedule button: it empties as 8:05 approaches, and the
+     minutes still to go are printed under the icon */
+  #schedbtn .ring{position:absolute;left:-5px;top:-5px;width:60px;height:60px;
+    transform:rotate(-90deg);pointer-events:none}
+  #schedbtn .ring circle{fill:none;stroke-width:2.5;stroke-linecap:round}
+  #schedbtn .ring .trk{stroke:rgba(105,242,255,.16)}
+  #schedbtn .ring .prg{stroke:var(--ink);filter:drop-shadow(0 0 6px rgba(105,242,255,.85));
+    transition:stroke-dashoffset .9s linear}
+  #schedLeft{font-size:10px;font-weight:600;line-height:1;letter-spacing:.02em;
+    font-variant-numeric:tabular-nums;color:var(--ink);text-shadow:0 0 10px rgba(105,242,255,.6)}
+  #schedbtn.on #schedLeft{color:#fff}
   /* the button lights up while its card is open */
   #schedbtn.on{
     opacity:1;color:#fff;background:rgba(105,242,255,.18);
@@ -118,10 +132,6 @@
     padding:2px 8px;border-radius:999px;color:#fff;
     background:rgba(3,9,13,.86);border:1px solid rgba(105,242,255,.35);
     box-shadow:0 0 12px rgba(105,242,255,.35)}
-  #sched .sf{margin-top:10px;padding-top:9px;border-top:2px solid rgba(105,242,255,.55);
-    font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
-    color:rgba(160,245,255,.72)}
-
   #panel{
     position:absolute;z-index:3;padding:14px 14px 16px;border-radius:28px;
     --opt:clamp(56px, calc(var(--sw) * .13), 84px);
@@ -175,7 +185,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v33</span></div>
+  <div id="mark">SAM<span id="ver">v34</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -183,15 +193,19 @@
     </svg>
   </div>
   <div id="schedbtn" title="Today's schedule">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3.5" y="5.5" width="17" height="15" rx="2.5"/>
       <path d="M3.5 10.5h17M8 3.5v4M16 3.5v4"/>
+    </svg>
+    <span id="schedLeft"></span>
+    <svg class="ring" viewBox="0 0 60 60" aria-hidden="true">
+      <circle class="trk" cx="30" cy="30" r="28"/>
+      <circle class="prg" cx="30" cy="30" r="28"/>
     </svg>
   </div>
   <div id="sched">
     <div class="sh"><span id="schedDay"></span><span id="schedRot"></span></div>
     <div class="strip"><div class="hrs" id="schedHrs"></div><div class="col" id="schedCol"></div></div>
-    <div class="sf" id="schedFoot"></div>
   </div>
   <div id="panel"><div class="ph">SETTINGS</div></div>
   <div id="stats"></div>
@@ -312,6 +326,27 @@ const ROWS = [
 
 const panelEl = document.getElementById('panel');
 const schedBtnEl = document.getElementById('schedbtn');
+
+/* the schedule button carries a countdown to 8:05: the ring around it empties as the time
+   approaches and the minutes left are printed under the icon; after 8:05 both are gone */
+const BELL_AT    = 8 * 60 + 5;                  // 8:05, in minutes past midnight
+const RING_LEN   = 2 * Math.PI * 28;            // the r="28" circle in #schedbtn .ring
+const ringSvEl   = schedBtnEl.querySelector('.ring');
+const ringPrgEl  = schedBtnEl.querySelector('.prg');
+const ringLeftEl = document.getElementById('schedLeft');
+ringPrgEl.setAttribute('stroke-dasharray', RING_LEN.toFixed(2));
+
+function updateCountdown(){
+  const now = new Date();
+  const minute = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const left = BELL_AT - minute;
+  const counting = left > 0;
+  ringSvEl.style.display   = counting ? '' : 'none';
+  ringLeftEl.style.display = counting ? '' : 'none';
+  if (!counting) return;
+  ringPrgEl.setAttribute('stroke-dashoffset', (RING_LEN * (1 - left / BELL_AT)).toFixed(2));
+  ringLeftEl.textContent = Math.ceil(left) + 'm';
+}
 
 const panel = {
   el: panelEl, name: 'SETTINGS', x: 0, y: 0, s: 1, rw: 0, rh: 0, open: false, placed: false,
@@ -460,24 +495,11 @@ function blocksFor(rotation){
   return merged;
 }
 
-// the same one-liner Timeline puts under its day strip
-function statusLine(blocks, minute){
-  if (!blocks.length) return '';
-  if (minute < blocks[0].start) return 'Before school · starts ' + clockStr(blocks[0].start);
-  const cur = blocks.find(b => minute >= b.start && minute < b.end);
-  if (!cur) return 'Done for the day';
-  const rem = Math.max(0, cur.end - minute);
-  if (cur.kind === 'lesson')
-    return cur.title + ' · ' + rem + ' min left · ends ' + clockStr(cur.end);
-  return (cur.title || 'Free') + ' · ' + rem + ' min left';
-}
-
 const schedEl     = document.getElementById('sched');
 const schedDayEl  = document.getElementById('schedDay');
 const schedRotEl  = document.getElementById('schedRot');
 const schedHrsEl  = document.getElementById('schedHrs');
 const schedColEl  = document.getElementById('schedCol');
-const schedFootEl = document.getElementById('schedFoot');
 /* the card is a pinch target like the settings panel: it blocks the stage behind it, keeps
    its size and never drags */
 const sched = {
@@ -523,7 +545,6 @@ function renderSched(){
                       clockStr(b.start) + '–' + clockStr(b.end) + '</span>' : '') +
            '</div>';
   }).join('') + bar;
-  schedFootEl.textContent = statusLine(blocks, minute);
   if (sched.open) placeSched();
 }
 
@@ -1236,6 +1257,8 @@ function tickClock(){
 }
 tickClock();
 setInterval(tickClock, 5000);
+updateCountdown();
+setInterval(updateCountdown, 1000);              // the ring empties minute by minute
 setInterval(() => { if (sched.open) renderSched(); }, 20000);   // the timetable keeps up
 
 /* ---------- boot ---------- */
