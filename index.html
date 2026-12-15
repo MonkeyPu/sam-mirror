@@ -164,6 +164,12 @@
   #panel .opt.on{background:rgba(105,242,255,.16);border-color:rgba(105,242,255,.9);
     color:#fff;text-shadow:0 0 12px rgba(105,242,255,.7);
     box-shadow:0 0 22px rgba(105,242,255,.4),inset 0 0 18px rgba(105,242,255,.16)}
+  /* TEMP friction slider: one full-width row, the fill is the value (see FRIC_MIN / FRIC_MAX) */
+  #panel .opt.slide{grid-column:1 / -1;position:relative;overflow:hidden;display:block;
+    width:auto;height:28px;padding:0;border-radius:14px;line-height:28px}
+  #panel .opt.slide .fill{position:absolute;left:0;top:0;bottom:0;width:0;
+    background:rgba(105,242,255,.28);border-right:1px solid rgba(105,242,255,.85)}
+  #panel .opt.slide .lab{position:relative;font-variant-numeric:tabular-nums}
 
   #stats{
     position:absolute;left:22px;bottom:calc(env(safe-area-inset-bottom) + 78px);
@@ -193,7 +199,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v44</span></div>
+  <div id="mark">SAM<span id="ver">v45</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -348,7 +354,22 @@ const ROWS = [
       if (!state.clicks) fx.clicks.length = 0;            // off: drop any ripple still fading
       actionFlash(state.clicks ? 'CLICK ON' : 'CLICK OFF');
     } },
+  /* TEMP — the friction slider: pinch the bar to set THROW_FRICTION and hold the pinch to
+     slide. Delete this row together with FRIC_MIN / slideFriction() and the .slide CSS once
+     the number is chosen. */
+  { name:'FRIC', label:'FRIC', slider:true, get: () => THROW_FRICTION },
 ];
+
+const FRIC_MIN = 0.80, FRIC_MAX = 0.995;        // TEMP slider range for THROW_FRICTION
+
+// TEMP: the pinch point's x across the slider row sets the friction
+function slideFriction(row, hand){
+  if (!row.box) return;
+  const p = pinchTips(hand);
+  const left = panel.x + row.box.dx - row.box.rw, w = row.box.rw * 2 || 1;
+  THROW_FRICTION = FRIC_MIN + clamp01((p.x - left) / w) * (FRIC_MAX - FRIC_MIN);
+  refreshRows();
+}
 
 const panelEl = document.getElementById('panel');
 const schedBtnEl = document.getElementById('schedbtn');
@@ -380,15 +401,27 @@ const panel = {
 };
 for (const r of ROWS){
   const el = document.createElement('div');
-  el.className = 'opt';
-  el.textContent = r.label;
+  el.className = 'opt' + (r.slider ? ' slide' : '');
+  if (r.slider){
+    el.innerHTML = '<span class="fill"></span><span class="lab"></span>';
+    r.fill = el.querySelector('.fill'); r.lab = el.querySelector('.lab');
+  } else el.textContent = r.label;
   panelEl.appendChild(el);
   r.el = el; r.box = null; r.scalable = false; r.draggable = false;
-  r.press = hand => { r.run(hand); refreshRows(); };
+  r.press = r.slider
+    ? hand => { slideFriction(r, hand); actionFlash('FRICTION ' + THROW_FRICTION.toFixed(3), 900); }
+    : hand => { r.run(hand); refreshRows(); };
 }
 
 function refreshRows(){
-  for (const r of ROWS) r.el.classList.toggle('on', !!r.get());
+  for (const r of ROWS){
+    if (r.slider){
+      r.lab.textContent = 'FRIC ' + THROW_FRICTION.toFixed(3);
+      r.fill.style.width = (100 * (THROW_FRICTION - FRIC_MIN) / (FRIC_MAX - FRIC_MIN)).toFixed(1) + '%';
+      continue;
+    }
+    r.el.classList.toggle('on', !!r.get());
+  }
 }
 
 function togglePanel(){
@@ -770,7 +803,7 @@ const THROW_WIN      = 130;                    // ms of travel the throw is meas
 const THROW_MIN      = 170;                    // px/s — a slower release is a plain drop
 const THROW_MAX      = 5200;                   // px/s — a tracking glitch cannot launch the item
 const THROW_BOOST    = 1.45;                   // a flick carries on faster than the hand moved
-const THROW_FRICTION = 0.965;                  // speed kept each 60 fps frame (slippery, long coast)
+let THROW_FRICTION = 0.965;                    // speed kept each 60 fps frame (TEMP: set by the FRIC slider)
 
 // each item gets a real centre on the stage instead of a CSS corner, so a grab can move it
 const hud = {
@@ -1056,6 +1089,8 @@ function updateHud(now, dt){
       if (r > GRAB_OFF){                                    // opened out: the press is over
         if (h.item.pressOnRelease) firePress(h.item, t, now);
         hud.holds.delete(t.idx);
+      } else if (h.item.slider){                            // TEMP: hold the pinch and slide
+        slideFriction(h.item, t);
       } else if (!hud.grab && now - h.since >= (h.item.holdMs ?? HOLD_MS) && h.item.draggable !== false){
         const p = pinchTips(t);
         // the fingers have to still be on the element for the press to become a drag
