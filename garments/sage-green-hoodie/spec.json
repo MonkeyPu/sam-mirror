@@ -2,8 +2,8 @@
   "id": "sage-green-hoodie",
   "name": "Sage green hoodie",
   "slot": "top",
-  "photo": "photo.jpg",
-  "cutout": true,
+  "photo": "photo.png",
+  "cutout": false,
   "opacity": 1,
   "adjust": {
     "u": 0,
