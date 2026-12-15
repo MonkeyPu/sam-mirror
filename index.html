@@ -36,11 +36,12 @@
   body.glass #cam{opacity:.05;filter:brightness(.45) contrast(1.3) saturate(0)}  /* one-way mirror sim */
   #hud{position:absolute;inset:0;width:100%;height:100%;display:block}
 
-  /* clock — bright, thin, sits where a mirror would put it */
+  /* clock — bright blue (not white, so it still reads over a white background), thin,
+     sits where a mirror would put it */
   #clock{
     position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:22px;
     font-weight:200;line-height:.95;letter-spacing:.02em;
-    color:var(--hot);text-shadow:0 0 18px rgba(105,242,255,.55),0 0 44px rgba(105,242,255,.3);
+    color:var(--ink);text-shadow:0 0 18px rgba(105,242,255,.55),0 0 44px rgba(105,242,255,.3);
     opacity:.92;transition:opacity .3s;
   }
   #clock .t{font-size:clamp(38px,calc(var(--sw) * .07),74px);font-variant-numeric:tabular-nums}
@@ -53,7 +54,8 @@
   }
   #mark #ver{margin-left:8px;letter-spacing:.12em;font-size:11px;opacity:.75}
 
-  /* two round buttons at the top: the schedule centred, the gear top right — pinch to
+  /* two round buttons at the top: the schedule just to the right of the clock (measureHud
+     puts it there), the gear top right — pinch to
      press. 12 % of the stage (--sw / --sh) is the UI_INSET area the HUD is clamped to, so both sit just
      inside it and never collapse onto the clock or the SAM mark above */
   #gear,#schedbtn{
@@ -65,7 +67,8 @@
     transition:opacity .2s ease,background .2s ease,box-shadow .2s ease,border-color .2s ease;
   }
   #gear{right:calc(var(--sw) * .12 + 6px)}
-  /* measureHud reads the centre, so 50% is the stage middle */
+  /* measureHud reads the centre and then moves it right of the clock, so this is only the
+     spot it is measured at */
   #schedbtn{left:calc(50% - 25px);width:50px;height:50px;gap:1px;
     display:flex;flex-direction:column;align-items:center;justify-content:center}
   #gear svg{width:25px;height:25px;display:block}
@@ -117,6 +120,16 @@
   #sched .sb .sn{font-weight:600;white-space:nowrap}
   #sched .sb .st{margin-left:auto;font-size:.82em;font-variant-numeric:tabular-nums;
     color:rgba(215,251,255,.92);white-space:nowrap}
+  /* the app library: an empty glass rectangle that the two-hand diamond gesture opens. Its
+     box is the rectangle the hands drew, so openLib() sets its size and its spot inline */
+  #lib{
+    position:absolute;z-index:2;display:none;border-radius:26px;
+    background:rgba(3,9,13,.62);border:1px solid rgba(105,242,255,.26);
+    box-shadow:0 0 34px rgba(105,242,255,.16),inset 0 0 30px rgba(105,242,255,.05);
+    -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
+  }
+  #lib.open{display:block}
+
   /* the card is a plain timetable — classes and their times, nothing that follows the clock */
   #panel{
     position:absolute;z-index:3;padding:14px 14px 16px;border-radius:28px;
@@ -171,7 +184,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v39</span></div>
+  <div id="mark">SAM<span id="ver">v40</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -193,6 +206,7 @@
     <div class="sh"><span id="schedDay"></span><span id="schedRot"></span></div>
     <div class="strip"><div class="hrs" id="schedHrs"></div><div class="col" id="schedCol"></div></div>
   </div>
+  <div id="lib"></div>
   <div id="panel"><div class="ph">SETTINGS</div></div>
   <div id="stats"></div>
 
@@ -556,6 +570,109 @@ function toggleSched(){
   if (sched.open){ renderSched(); placeSched(); }
 }
 
+/* ---------- the app library — two hands draw its rectangle ---------- */
+/* Both hands pinch and come together so the four fingertips make a diamond: left and right
+   thumb touch each other, left and right index touch each other. The hands then pull apart
+   keeping the pinch, as if drawing a rectangle out of the diamond, and that rectangle is
+   where the library opens — a glass box, still empty, sized and placed from the hands. */
+const LIB_PINCH   = 0.50;   // each hand's own thumb ↔ index, in palm lengths: closed = a corner of the diamond
+const LIB_RELEASE = 0.72;   // past this a pinch counts as let go
+const LIB_TOUCH   = 0.55;   // thumb tip ↔ thumb tip and index tip ↔ index tip, in palm lengths: the diamond is joined
+const LIB_MIN_W   = 150;    // px — the smallest rectangle that counts as drawn
+const LIB_MIN_H   = 130;
+const LIB_SETTLE  = 260;    // ms the hands must hold the rectangle still for it to open on its own
+const LIB_COOL    = 900;    // ms after opening before the gesture may open it again
+
+const libEl = document.getElementById('lib');
+/* the box is a pinch target like the schedule card: a fresh pinch on it closes it, holding
+   that pinch drags it, and it keeps its size */
+const lib = {
+  el: libEl, name: 'LIBRARY', x: null, y: null, s: 1, rw: 0, rh: 0, open: false,
+  scalable: false, pressOnRelease: true, openedAt: -1e9, marginX: 0, marginY: 0,
+  press(){ closeLib(); },
+};
+const libG = { armed: false, still: 0, box: null, last: null };   // the gesture being drawn right now
+
+// the rectangle the hands drew, in stage pixels, becomes the library
+function openLib(box, now){
+  const w = clamp(box.w, LIB_MIN_W, Math.max(LIB_MIN_W, S.w * .92));
+  const h = clamp(box.h, LIB_MIN_H, Math.max(LIB_MIN_H, S.h * .92));
+  lib.open = true; lib.openedAt = now;
+  lib.rw = w / 2; lib.rh = h / 2; lib.s = 1;
+  lib.marginX = Math.min(lib.rw, S.w / 2);            // the whole box stays on the stage
+  lib.marginY = Math.min(lib.rh, S.h / 2);
+  libEl.style.width  = Math.round(w) + 'px';
+  libEl.style.height = Math.round(h) + 'px';
+  libEl.classList.add('open');
+  lib.x = clamp(box.x, lib.marginX, Math.max(lib.marginX, S.w - lib.marginX));
+  lib.y = clamp(box.y, lib.marginY, Math.max(lib.marginY, S.h - lib.marginY));
+  applyHud(lib);
+  actionFlash('APP LIBRARY');
+}
+
+function closeLib(){
+  if (!lib.open) return;
+  lib.open = false;
+  libEl.classList.remove('open');
+  hud.holds.clear();                 // the fingers that closed it are done pressing
+  hud.throw = null;
+  actionFlash('APP LIBRARY OFF');
+}
+
+// a hand's thumb and index tips in stage pixels, plus the palm length they are measured in
+function tipsOf(t){
+  return {
+    p4: project(t.pts[4].x, t.pts[4].y), p8: project(t.pts[8].x, t.pts[8].y),
+    span: dist2(project(t.pts[0].x, t.pts[0].y), project(t.pts[9].x, t.pts[9].y)),
+  };
+}
+
+function updateLibrary(live, now){
+  if (live.length !== 2){ libG.armed = false; libG.box = null; return; }
+  const A = tipsOf(live[0]), B = tipsOf(live[1]);
+  const pA = dist2(A.p4, A.p8) / (A.span || 1e-6);     // each hand's own pinch
+  const pB = dist2(B.p4, B.p8) / (B.span || 1e-6);
+  const span = ((A.span + B.span) / 2) || 1e-6;
+  const joined = Math.max(dist2(A.p4, B.p4), dist2(A.p8, B.p8)) / span;
+
+  if (!libG.armed){
+    // the diamond: both hands pinched, thumbs touching, index tips touching
+    if (pA < LIB_PINCH && pB < LIB_PINCH && joined < LIB_TOUCH && now - lib.openedAt > LIB_COOL){
+      libG.armed = true; libG.still = now; libG.box = null; libG.last = null;
+    }
+    return;
+  }
+
+  // armed: pulling the hands apart grows the rectangle the four fingertips span
+  const x0 = Math.min(A.p4.x, A.p8.x, B.p4.x, B.p8.x), x1 = Math.max(A.p4.x, A.p8.x, B.p4.x, B.p8.x);
+  const y0 = Math.min(A.p4.y, A.p8.y, B.p4.y, B.p8.y), y1 = Math.max(A.p4.y, A.p8.y, B.p4.y, B.p8.y);
+  const w = x1 - x0, h = y1 - y0;
+  const box = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w, h };
+  const l = libG.last;
+  if (!l || Math.abs(l.w - w) > 6 || Math.abs(l.h - h) > 6){ libG.still = now; libG.last = box; }
+  libG.box = box;
+  const let_go = pA > LIB_RELEASE || pB > LIB_RELEASE;   // a pinch has opened
+  const big = w >= LIB_MIN_W && h >= LIB_MIN_H;
+  if (let_go || now - libG.still >= LIB_SETTLE){
+    libG.armed = false; libG.box = null;
+    if (big) openLib(box, now);                          // the rectangle they drew is where it opens
+  }
+}
+
+// while the hands are drawing, the rectangle they span is outlined on the mirror
+function drawLibPreview(){
+  const b = libG.box;
+  if (!libG.armed || !b) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(105,242,255,.6)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([9, 9]);
+  ctx.shadowColor = 'rgba(105,242,255,.85)';
+  ctx.shadowBlur = 18;
+  ctx.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+  ctx.restore();
+}
+
 /* ---------- HUD objects — pinch to press, hold the pinch to drag, two hands pinch to size ---------- */
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 const PINCH_ON = 0.15;                         // closed past this = pinching (a press begins)
@@ -585,6 +702,7 @@ const hud = {
   grab: null, size: null, throw: null,
   holds: new Map(),          // track idx -> { item, since } : the element a hand is pinching
   pinches: new Map(),        // track idx -> true while that hand's pinch is closed (CLICK edge)
+  pinchAt: new Map(),        // track idx -> when that pinch closed (a fresh pinch may close the library)
   items: [
     { el: clockEl, name: 'CLOCK' },
     { el: document.getElementById('mark'), name: 'SAM' },
@@ -611,6 +729,7 @@ function boxOf(el){
   return { left:wh - r.bottom, top:r.left, width:r.height, height:r.width };
 }
 
+const SCHED_GAP = 20;      // px between the clock's right edge and the schedule button
 function measureHud(){
   hud.throw = null;               // a coasting item stops when the HUD is laid out afresh
   // put every element back where the stylesheet lays it out before reading, so a flip of the
@@ -632,12 +751,22 @@ function measureHud(){
     it.el.style.transformOrigin = '50% 50%';
     applyHud(it);
   }
+  // the schedule button starts just to the right of the clock, level with it (it can still be
+  // dragged away; the next measureHud reads the stylesheet and puts it back here)
+  const clk = hud.items.find(it => it.name === 'CLOCK');
+  const sb  = hud.items.find(it => it.name === 'SCHEDULE');
+  if (clk && sb){
+    sb.x = clk.x + clk.rw * clk.s + SCHED_GAP + sb.rw * sb.s;
+    sb.y = clk.y;
+    applyHud(sb);
+  }
 }
 
 function clampHud(){
   const m = uiMargins();
   for (const it of hud.items) clampItem(it, m.mx, m.my);
   if (panel.open) clampItem(panel, Math.max(panel.marginX, m.mx), Math.max(panel.marginY, m.my));
+  if (lib.open) clampItem(lib, Math.min(lib.rw, S.w / 2), Math.min(lib.rh, S.h / 2));
 }
 
 function clampItem(it, mx, my){
@@ -692,6 +821,7 @@ function hudTargets(){
   for (const it of hud.items) out.push({ x: it.x, y: it.y, rw: it.rw * it.s, rh: it.rh * it.s, item: it });
   if (panel.open) out.push({ x: panel.x, y: panel.y, rw: panel.rw, rh: panel.rh, item: panel });
   if (sched.open) out.push({ x: sched.x, y: sched.y, rw: sched.rw, rh: sched.rh, item: sched });
+  if (lib.open)   out.push({ x: lib.x,   y: lib.y,   rw: lib.rw,   rh: lib.rh,   item: lib });
   return out;
 }
 
@@ -716,18 +846,19 @@ function firePress(item, hand, now){
 // or the empty stage. One ripple per pinch: the map remembers which hands are closed.
 function trackPinchClicks(live, now){
   for (const idx of [...hud.pinches.keys()])
-    if (!live.some(t => t.idx === idx)) hud.pinches.delete(idx);
+    if (!live.some(t => t.idx === idx)){ hud.pinches.delete(idx); hud.pinchAt.delete(idx); }
   for (const t of live){
     const r = pinchRatio(t);
     if (r <= PINCH_ON){
       if (hud.pinches.has(t.idx)) continue;
       hud.pinches.set(t.idx, true);
+      hud.pinchAt.set(t.idx, now);
       if (state.clicks){
         const p = pinchTips(t);
         fx.clicks.push({ x: p.x, y: p.y, t0: now });
         if (fx.clicks.length > 12) fx.clicks.shift();
       }
-    } else if (r > GRAB_OFF) hud.pinches.delete(t.idx);
+    } else if (r > GRAB_OFF){ hud.pinches.delete(t.idx); hud.pinchAt.delete(t.idx); }
   }
 }
 
@@ -768,6 +899,7 @@ function updateHud(now, dt){
     if (!live.some(t => t.idx === idx)) hud.holds.delete(idx);
 
   trackPinchClicks(live, now);       // every pinch — button or empty stage — leaves its circle
+  updateLibrary(live, now);          // the two-hand diamond → rectangle opens the app library
 
   // the dragging hand moves the item — it never scales anything. A pinch drag holds while the
   // fingers stay closed, a fist grab while the hand stays a fist; either release can throw
@@ -854,6 +986,9 @@ function updateHud(now, dt){
     const p = pinchTips(t);
     const hit = targetAt(targets, p);
     if (!hit) continue;                                     // pinched empty stage: nothing
+    // the library opens under fingers that are still pinching, so it may only be closed by a
+    // pinch that began after it appeared
+    if (hit === lib && !((hud.pinchAt.get(t.idx) ?? -1e9) > lib.openedAt + 60)) continue;
     // remember where on the element the fingers landed, so the drag keeps that point
     // under the pinch instead of floating the element somewhere near the hand
     hud.holds.set(t.idx, { item: hit, since: now });
@@ -1303,6 +1438,7 @@ function draw(now){
   if (state.dist) for (const t of state.hands) drawDistLine(t, now);
   drawToast(now);
   drawHudGrab(now);
+  drawLibPreview();
 
   if (state.stats){
     statsEl.textContent =
