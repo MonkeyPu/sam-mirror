@@ -171,7 +171,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v37</span></div>
+  <div id="mark">SAM<span id="ver">v38</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -566,10 +566,22 @@ const HOLD_MS   = 520;                         // pinch held this long on an ele
 const PRESS_PAD = 7;                           // px of slack around an element's box
 const PRESS_COOL = 320;                        // ms — one press per element, so a wobbling grip cannot double-tap
 const SIZE_GRACE = 160;                        // ms a sizing pinch may slip before the job drops
+// a whole fist grabs at once, no 520 ms hold: every finger folded into the palm — its tip
+// closer to its own knuckle than a straight finger's is, measured in palm widths so it does
+// not depend on how near the hand is. It counts as a fist on the way in at a tighter ratio
+// than it lets go at, so the grab does not flicker while the hand closes or opens.
+const FIST_IN   = 0.50;                        // folded past this = curled
+const FIST_OUT  = 0.68;                        // stays curled until it opens out past this
+// a flick keeps the item moving: the item's own travel over the last THROW_WIN ms becomes
+// its speed, which friction then slows down to a stop. It stops at the edges, it does not bounce
+const THROW_WIN      = 130;                    // ms of travel the throw is measured over
+const THROW_MIN      = 170;                    // px/s — a slower release is a plain drop
+const THROW_MAX      = 4200;                   // px/s — a tracking glitch cannot launch the item
+const THROW_FRICTION = 0.90;                   // speed kept each 60 fps frame
 
 // each item gets a real centre on the stage instead of a CSS corner, so a grab can move it
 const hud = {
-  grab: null, size: null,
+  grab: null, size: null, throw: null,
   holds: new Map(),          // track idx -> { item, since } : the element a hand is pinching
   pinches: new Map(),        // track idx -> true while that hand's pinch is closed (CLICK edge)
   items: [
@@ -599,6 +611,7 @@ function boxOf(el){
 }
 
 function measureHud(){
+  hud.throw = null;               // a coasting item stops when the HUD is laid out afresh
   // put every element back where the stylesheet lays it out before reading, so a flip of the
   // stage (vertical ↔ horizontal) re-measures the HUD instead of reusing the old stage's spots
   for (const it of hud.items){
@@ -638,6 +651,25 @@ function pinchTips(t){
   const a = project(t.pts[4].x, t.pts[4].y);
   const b = project(t.pts[8].x, t.pts[8].y);
   return { a, b, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+// a whole fist: every finger folded into its own palm. Two thresholds (see FIST_IN / FIST_OUT)
+// so the fist holds still while the hand is closing or opening instead of flickering
+function updateFist(t){
+  const s = dist2(t.pts[0], t.pts[9]) || 1e-6;          // wrist → middle knuckle, the palm's size
+  const lim = t.fist ? FIST_OUT : FIST_IN;
+  let folded = 0;
+  for (const [tip, mcp] of [[8,5],[12,9],[16,13],[20,17]])
+    if (dist2(t.pts[tip], t.pts[mcp]) / s < lim) folded++;
+  t.fist = folded === 4;
+}
+
+// where a fist holds and grabs, in stage pixels: the middle of the palm — the wrist and the
+// four knuckles averaged, so a turning fist does not drag the item around
+function palmPoint(t){
+  let x = 0, y = 0;
+  for (const i of [0, 5, 9, 13, 17]){ const p = project(t.pts[i].x, t.pts[i].y); x += p.x; y += p.y; }
+  return { x: x / 5, y: y / 5 };
 }
 
 // both fingertips have to be inside the element itself — there is no glass to touch,
@@ -698,6 +730,35 @@ function trackPinchClicks(live, now){
   }
 }
 
+// a grab starts: the pinch point (or the middle of a fist) holds the point it landed on. One
+// item is moved at a time, and catching an item still coasting stops it where it is
+function startGrab(t, item, p, fist, now){
+  hud.grab = {
+    idx: t.idx, item, fist: !!fist,
+    dx: (item.x ?? p.x) - p.x, dy: (item.y ?? p.y) - p.y,
+    hist: [{ x: item.x ?? p.x, y: item.y ?? p.y, t: now }],
+  };
+  hud.size = null;
+  hud.throw = null;
+}
+
+// the hand let go: what the item was doing over its last THROW_WIN ms becomes a throw, and the
+// throw only starts if the item was actually moving — a slow release is a plain drop
+function releaseGrab(){
+  const g = hud.grab;
+  if (!g) return;
+  hud.grab = null; hud.size = null; hud.holds.delete(g.idx);
+  if (g.item.draggable === false) return;
+  const h = g.hist, a = h[0], b = h[h.length - 1];
+  const secs = (b.t - a.t) / 1000;
+  if (h.length < 2 || secs < 0.02) return;
+  const vx = (b.x - a.x) / secs, vy = (b.y - a.y) / secs;
+  const sp = Math.hypot(vx, vy);
+  if (sp < THROW_MIN) return;
+  const k = Math.min(1, THROW_MAX / sp);          // a flick too fast for the tracker is capped
+  hud.throw = { item: g.item, vx: vx * k, vy: vy * k };
+}
+
 function updateHud(now, dt){
   const live = state.hands.filter(t => t.fresh);
 
@@ -707,14 +768,15 @@ function updateHud(now, dt){
 
   trackPinchClicks(live, now);       // every pinch — button or empty stage — leaves its circle
 
-  // the dragging hand moves the item — it never scales anything
+  // the dragging hand moves the item — it never scales anything. A pinch drag holds while the
+  // fingers stay closed, a fist grab while the hand stays a fist; either release can throw
   const g = hud.grab;
   if (g){
     const hand = live.find(t => t.idx === g.idx);
-    const ratio = hand ? pinchRatio(hand) : 1;
-    if (!hand || ratio > GRAB_OFF){ hud.grab = null; hud.size = null; hud.holds.delete(g.idx); }
+    const held = !!hand && (g.fist ? !!hand.fist : pinchRatio(hand) <= GRAB_OFF);
+    if (!held) releaseGrab();
     else {
-      const it = g.item, p = pinchTips(hand);
+      const it = g.item, p = g.fist ? palmPoint(hand) : pinchTips(hand);
       sizeHud(live, it, dt, p);                             // a second pinch = two-hand size
       const sz = hud.size;
       // one hand drags the item; two hands carry it by the point between them. The grabbed
@@ -726,16 +788,51 @@ function updateHud(now, dt){
       it.y = clamp(ty, my, Math.max(my, S.h - my));
       applyHud(it);
       if (panel.open && it.name === 'SETTINGS') placePanel();   // the popup rides the gear
+      // the item's own travel is the throw: a flick release carries on, a still release does not
+      g.hist.push({ x: it.x, y: it.y, t: now });
+      while (g.hist.length > 2 && now - g.hist[0].t > THROW_WIN) g.hist.shift();
     }
+  }
+
+  // a thrown item coasts on its own speed, slowed by friction, until it stops. It stops at the
+  // edges instead of bouncing: an edge just drops that axis' speed to nothing
+  const th = hud.throw;
+  if (th){
+    const it = th.item, k = Math.pow(THROW_FRICTION, dt / 16.7);
+    th.vx *= k; th.vy *= k;
+    const um = uiMargins();
+    const mx = it.marginX ?? um.mx, my = it.marginY ?? um.my;
+    const nx = it.x + th.vx * dt / 1000, ny = it.y + th.vy * dt / 1000;
+    const cx = clamp(nx, mx, Math.max(mx, S.w - mx));
+    const cy = clamp(ny, my, Math.max(my, S.h - my));
+    if (cx !== nx) th.vx = 0;                             // the edge, not a wall to bounce off
+    if (cy !== ny) th.vy = 0;
+    if (cx !== it.x || cy !== it.y){
+      it.x = cx; it.y = cy;
+      applyHud(it);
+      if (panel.open && it.name === 'SETTINGS') placePanel();
+    }
+    if (Math.hypot(th.vx, th.vy) < THROW_MIN) hud.throw = null;
   }
 
   const targets = hudTargets();
 
   // every other hand: a pinch on an element presses it; keep the pinch closed on that
-  // element and the press turns into a drag of it
+  // element and the press turns into a drag of it. A whole fist grabs the element under the
+  // palm the moment it closes — no hold, and a fist never presses anything
   for (const t of live){
     if (hud.grab && t.idx === hud.grab.idx) continue;
     if (hud.size && t.idx === hud.size.idx) continue;       // that hand is sizing a held item
+
+    if (t.fist){
+      hud.holds.delete(t.idx);
+      if (hud.grab || hud.size) continue;                   // one item at a time
+      const pp = palmPoint(t);
+      const hit = targetAt(targets, { a: pp, b: pp });
+      if (hit && hit.draggable !== false) startGrab(t, hit, pp, true, now);
+      continue;
+    }
+
     const r = pinchRatio(t);
     const h = hud.holds.get(t.idx);
 
@@ -747,8 +844,7 @@ function updateHud(now, dt){
         const p = pinchTips(t);
         // the fingers have to still be on the element for the press to become a drag
         if (!inBox(h.item, p.a, PRESS_PAD) || !inBox(h.item, p.b, PRESS_PAD)) continue;
-        hud.grab = { idx: t.idx, item: h.item, dx: h.ox, dy: h.oy };
-        hud.size = null;
+        startGrab(t, h.item, p, false, now);
       }
       continue;
     }
@@ -850,7 +946,7 @@ function drawHudGrab(now){
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   const sz = it.scalable === false ? '' : '  ×' + it.s.toFixed(2);
-  ctx.fillText(it.name + sz + (sizing ? '  ·  SIZE' : ready ? '  ·  SIZE READY' : ''), it.x, it.y - rad - 8);
+  ctx.fillText(it.name + sz + (g.fist ? '  ·  FIST' : sizing ? '  ·  SIZE' : ready ? '  ·  SIZE READY' : ''), it.x, it.y - rad - 8);
   ctx.restore();
 }
 
@@ -961,6 +1057,7 @@ function updateHands(res, now){
     track.score = cat?.score ?? 0;
     track.fingers = fingersUp(track.pts);
     track.count   = track.fingers.reduce((n, v) => n + (v ? 1 : 0), 0);
+    updateFist(track);                            // whole fist = an instant grab
   });
 
   for (let i = state.hands.length - 1; i >= 0; i--){
