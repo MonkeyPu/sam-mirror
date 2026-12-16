@@ -81,8 +81,11 @@
   #schedbtn .ic{width:19px;height:19px;display:block}
   /* the countdown ring around the schedule button: it empties as 8:05 approaches, and the
      minutes still to go are printed under the icon */
-  #schedbtn .ring{position:absolute;left:-5px;top:-5px;width:60px;height:60px;
-    transform:rotate(-90deg);pointer-events:none}
+  /* the ring sits exactly on the button's own outline: centred with percentages (a 1.5px border
+     would push a fixed -5px off-centre) and drawn over the border, so while the countdown runs
+     there is one circle, not two */
+  #schedbtn .ring{position:absolute;left:50%;top:50%;width:60px;height:60px;
+    margin:-30px 0 0 -30px;transform:rotate(-90deg);pointer-events:none}
   #schedbtn .ring circle{fill:none;stroke-width:2.5;stroke-linecap:round}
   #schedbtn .ring .trk{stroke:rgba(0,0,0,.8)}
   #schedbtn .ring .prg{stroke:var(--ink);filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 7px rgba(105,242,255,.95));
@@ -237,7 +240,7 @@
     box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 34px rgba(105,242,255,.28),inset 0 0 30px rgba(105,242,255,.07);
     -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
     display:none;
-    grid-template-columns:repeat(5, var(--opt));gap:clamp(8px, calc(var(--sw) * .016), 14px);
+    grid-template-columns:repeat(4, var(--opt));gap:clamp(8px, calc(var(--sw) * .016), 14px);
   }
   #panel.open{display:grid}
   #panel .ph{font-size:9.5px;letter-spacing:.36em;color:var(--ink);opacity:1;text-shadow:var(--ol);
@@ -258,9 +261,8 @@
     gap:clamp(8px, calc(var(--sw) * .016), 14px)}
   #panel .opt.rect{width:auto;height:calc(var(--opt) * .5);border-radius:16px;padding:0 4px;
     letter-spacing:.06em;white-space:nowrap}
-  /* RESET takes the two spare cells of its row and calls every element home */
-  #panel .opt.home{grid-column:span 2;width:auto;height:var(--opt);border-radius:22px;padding:0 4px;
-    letter-spacing:.12em;white-space:nowrap}
+  /* RESET is the same round switch as the others, wearing a loop arrow */
+  #panel .opt svg{width:calc(var(--opt) * .42);height:calc(var(--opt) * .42);display:block}
   #panel .opt.on{background:rgba(105,242,255,.3);border-color:rgba(105,242,255,1);
     color:#fff;text-shadow:var(--ol),0 0 14px rgba(105,242,255,.9);
     box-shadow:0 0 0 2px rgba(0,0,0,.75),0 0 24px rgba(105,242,255,.55),inset 0 0 18px rgba(105,242,255,.2)}
@@ -292,7 +294,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v2.6</span></div>
+  <div id="mark">SAM<span id="ver">v2.7</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -306,8 +308,8 @@
     </svg>
     <span id="schedLeft"></span>
     <svg class="ring" viewBox="0 0 60 60" aria-hidden="true">
-      <circle class="trk" cx="30" cy="30" r="28"/>
-      <circle class="prg" cx="30" cy="30" r="28"/>
+      <circle class="trk" cx="30" cy="30" r="24.25"/>
+      <circle class="prg" cx="30" cy="30" r="24.25"/>
     </svg>
   </div>
   <div id="sched">
@@ -383,7 +385,7 @@ const state = {
   camRot: false,        // the camera turns 90° with the HUD (CAM 90 row) instead of standing upright
   hudVertical: false,   // the HUD stands vertical (stage turned 90°) — off (the default, v37) = the regular horizontal one
   flipped: true,        // mirror image, always true for now
-  fric: 'HIGH',         // throw friction mode: HIGH (0.995) / MEDIUM / LOW (FRIC rows)
+  fric: 'MEDIUM',       // throw friction mode: HIGH (0.995) / MEDIUM / LOW (FRIC rows)
   tracking: true,       // false while the L-flick gesture has switched the hands off
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh}
   fps: 0, detectMs: 0, handsSeen: 0,
@@ -436,18 +438,14 @@ const pinchPct = r => clamp01((r - PINCH_MIN) / (PINCH_MAX - PINCH_MIN));
 /* the settings panel: every switch that used to be a held finger count is now a press.
    Pinch an element to press it; keep the pinch closed on it and it starts dragging.
    The schedule and the gear are their own buttons out on the mirror, not rows here. */
+// RESET wears a loop arrow instead of a word, and is the same round switch as the rest
+const RESET_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+  'stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/>' +
+  '<path d="M20.5 4v5h-5"/></svg>';
 const ROWS = [
   { name:'SKELETON', label:'SKELETON', get: () => state.skeleton, run(){
       state.skeleton = !state.skeleton;
       actionFlash(state.skeleton ? 'SKELETON ON' : 'SKELETON OFF');
-    } },
-  { name:'DIST', label:'DIST', get: () => state.dist, run(){
-      state.dist = !state.dist;
-      actionFlash(state.dist ? 'DIST ON' : 'DIST OFF');
-    } },
-  { name:'LIB DBG', label:'LIB DBG', get: () => state.libDbg, run(){
-      state.libDbg = !state.libDbg;
-      actionFlash(state.libDbg ? 'LIB DBG ON' : 'LIB DBG OFF');
     } },
   { name:'GLASS', label:'GLASS', get: () => state.glass, run(){
       state.glass = !state.glass;
@@ -466,8 +464,11 @@ const ROWS = [
       clampHud();
       actionFlash(state.hudVertical ? 'HUD VERTICAL' : 'HUD HORIZONTAL');
     } },
+  // one switch for every readout: DIST, LIB DBG and STATS always move together
   { name:'STATS', label:'STATS', get: () => state.stats, run(){
       state.stats = !state.stats;
+      state.dist = state.stats;
+      state.libDbg = state.stats;
       document.body.classList.toggle('stats', state.stats);
       actionFlash(state.stats ? 'STATS ON' : 'STATS OFF');
     } },
@@ -476,7 +477,7 @@ const ROWS = [
       if (!state.clicks) fx.clicks.length = 0;            // off: drop any ripple still fading
       actionFlash(state.clicks ? 'CLICK ON' : 'CLICK OFF');
     } },
-  { name:'RESET', label:'RESET', home:true, get: () => false, run(){ resetHud(); } },
+  { name:'RESET', label:'RESET', icon: RESET_ICON, get: () => false, run(){ resetHud(); } },
   { name:'FRIC LO', label:'Low Friction', fric:true, get: () => state.fric === 'LOW', run(){ setFriction('LOW'); } },
   { name:'FRIC MED', label:'Mid Friction', fric:true, get: () => state.fric === 'MEDIUM', run(){ setFriction('MEDIUM'); } },
   { name:'FRIC HI', label:'High Friction', fric:true, get: () => state.fric === 'HIGH', run(){ setFriction('HIGH'); } },
@@ -496,7 +497,7 @@ const schedBtnEl = document.getElementById('schedbtn');
 /* the schedule button carries a countdown to 8:05: the ring around it empties as the time
    approaches and the minutes left are printed under the icon; after 8:05 both are gone */
 const BELL_AT    = 8 * 60 + 5;                  // 8:05, in minutes past midnight
-const RING_LEN   = 2 * Math.PI * 28;            // the r="28" circle in #schedbtn .ring
+const RING_LEN   = 2 * Math.PI * 24.25;        // the r="24.25" circle — the button's own 1.5px border, in the ring
 const ringSvEl   = schedBtnEl.querySelector('.ring');
 const ringPrgEl  = schedBtnEl.querySelector('.prg');
 const ringLeftEl = document.getElementById('schedLeft');
@@ -522,8 +523,9 @@ const panel = {
 let fricBar = null;
 for (const r of ROWS){
   const el = document.createElement('div');
-  el.className = 'opt' + (r.fric ? ' rect' : '') + (r.home ? ' home' : '');
-  el.textContent = r.label;
+  el.className = 'opt' + (r.fric ? ' rect' : '');
+  if (r.icon){ el.innerHTML = r.icon; el.title = r.label; }
+  else el.textContent = r.label;
   if (r.fric){
     if (!fricBar){ fricBar = document.createElement('div'); fricBar.className = 'fricbar'; panelEl.appendChild(fricBar); }
     fricBar.appendChild(el);
@@ -1391,8 +1393,9 @@ function drawLibDbg(){
   ctx.restore();
 }
 
-// LIB DBG also shows the L-flick: both hands in an L, the L held, and how squarely the
-// indexes point away from each other against FLICK_OUT
+// LIB DBG also shows the L-flick: both hands in an L, the L held, how squarely the
+// indexes point away from each other against FLICK_OUT, and how far the hands have drawn
+// apart against FLICK_GROW (the forearm flick)
 function drawFlickDbg(){
   const d = flick.dbg;
   if (!state.libDbg || !d) return;
@@ -1404,7 +1407,8 @@ function drawFlickDbg(){
   ctx.shadowColor = 'rgba(105,242,255,1)';
   ctx.shadowBlur = 18 * unit;
   ctx.fillText((d.armed ? 'L HELD  ' : '') + (d.l ? 'L  ' : '–  ') +
-               'out ' + d.out.toFixed(2) + ' / ' + FLICK_OUT.toFixed(2),
+               'out ' + d.out.toFixed(2) + ' / ' + FLICK_OUT.toFixed(2) +
+               '   out ' + d.grow.toFixed(2) + ' / ' + FLICK_GROW.toFixed(2),
     d.at.x, d.at.y - 78 * unit);
   ctx.restore();
 }
@@ -1435,7 +1439,7 @@ const THROW_BOOST    = 1.45;                   // a flick carries on faster than
 // pick a mode — HIGH is the v46 value and the most slippery; each step down keeps less speed
 // per frame, so the item stops sooner. THROW_FRICTION is the live number.
 const FRICTION = { HIGH: 0.995, MEDIUM: 0.985, LOW: 0.97 };
-let THROW_FRICTION = FRICTION.HIGH;             // speed kept each 60 fps frame
+let THROW_FRICTION = FRICTION.MEDIUM;           // speed kept each 60 fps frame (mid is the default)
 const THROW_BOUNCE   = 0.55;                   // speed kept when a thrown item hits a screen edge (from the gesture build, v71)
 
 // each item gets a real centre on the stage instead of a CSS corner, so a grab can move it
@@ -1985,10 +1989,12 @@ function matchTracks(seen, tracks){
    three folded — and then flick outwards: the two indexes swing round to point away from
    each other (hand A's index away from hand B, hand B's index away from hand A).
    The L held for L_HOLD_MS arms it — the arm then stays live for as long as the L keeps
-   being held with the indexes in — and swinging the two indexes round to point away from
-   each other (each hand's index at its own corner of the glass) for FLICK_MS turns tracking
-   off, and the same gesture turns it back on. The hands must come out of the outward pose
-   before it can arm again, and nothing is read for FLICK_LOCK_MS after a toggle.
+   being held with the indexes in — and then either flick lands the toggle: the indexes swing
+   round to point away from each other, OR the forearms swing out so the hands draw FLICK_GROW
+   palm lengths further apart (a swinging wrist is enough, the arms can do it instead). Either
+   one held FLICK_MS turns tracking off, and the same gesture turns it back on. The hands must
+   come out of the outward pose before it can arm again, and nothing is read for FLICK_LOCK_MS
+   after a toggle.
    The crossed-hands toggle is gone: it fired while the library's diamond was being drawn. */
 /* the ratios below are palm lengths (wrist → middle knuckle), measured from experience with
    MediaPipe's 2D landmarks: an extended index reads ~0.6–0.75, a folded one ~0.2–0.3; a splayed
@@ -2000,10 +2006,12 @@ const L_FOLD      = 0.60;    // a finger shorter than this tip-to-knuckle = fold
 const L_HOLD_MS   = 100;     // both hands hold the L this long = the flick is armed
 const FLICK_WIN   = 900;     // ms after the arm was last refreshed for the flick to land
 const FLICK_OUT   = 0.15;    // how squarely an index must point away from the other hand (soft: a wrist tilt is enough)
-const FLICK_MS    = 90;      // both indexes outwards this long = the toggle
+const FLICK_MS    = 90;      // both indexes outwards (or the hands swung out) this long = the toggle
 const FLICK_NEAR  = 1.1;     // the hands must be at least this far apart (palm lengths)
+const FLICK_GROW  = 0.5;     // … or draw this much further apart inside FLICK_GROW_MS: a forearm swing, no wrist
+const FLICK_GROW_MS = 450;   // the window the hands' separation is watched over
 const FLICK_LOCK_MS = 900;   // after a toggle, the gesture is ignored this long
-const flick = { lSince: 0, armedAt: 0, outSince: 0, lockUntil: 0, dbg: null };
+const flick = { lSince: 0, armedAt: 0, outSince: 0, lockUntil: 0, sepHist: [], dbg: null };
 
 function palmCentre(t){
   const p = t.pts;
@@ -2045,6 +2053,21 @@ function outwardness(a, b){
   return Math.min(-dot(da, u), dot(db, u));
 }
 
+// how far the hands have drawn apart over the last FLICK_GROW_MS, in palm lengths: the
+// forearm-only version of the flick — the arms swing outwards and the hands travel with them,
+// so the index directions never have to change
+function spreadNow(a, b, now){
+  const ca = sq(palmCentre(a)), cb = sq(palmCentre(b));
+  const s = (dist2(sq(a.pts[0]), sq(a.pts[9])) + dist2(sq(b.pts[0]), sq(b.pts[9]))) / 2 || 1e-6;
+  const sep = Math.hypot(cb.x - ca.x, cb.y - ca.y) / s;
+  const h = flick.sepHist;
+  h.push({ t: now, sep });
+  while (h.length && now - h[0].t > FLICK_GROW_MS) h.shift();
+  let lo = sep;
+  for (const e of h) if (e.sep < lo) lo = e.sep;
+  return { sep, grow: sep - lo };
+}
+
 function setTracking(on, now){
   if (state.tracking === on) return;
   state.tracking = on;
@@ -2059,17 +2082,19 @@ function setTracking(on, now){
 function trackFlick(now){
   const live = state.hands.filter(t => t.fresh);
   if (live.length < 2 || libG.armed){          // the library's diamond is not this gesture
-    flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0; flick.dbg = null;
+    flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0; flick.sepHist.length = 0; flick.dbg = null;
     return;
   }
   const a = live[0], b = live[1];
   const l = lShape(a) && lShape(b);
-  const out = l ? outwardness(a, b) : -1;
-  flick.dbg = { l, armed: !!flick.armedAt, out, at: project((a.pts[0].x + b.pts[0].x) / 2,
+  const dir = l ? outwardness(a, b) : -1;            // the wrist flick: indexes pointing outwards
+  const sp  = l ? spreadNow(a, b, now) : { sep: 0, grow: 0 };
+  const swing = l && sp.grow >= FLICK_GROW && sp.sep >= FLICK_NEAR;   // the forearm flick: hands swung out
+  flick.dbg = { l, armed: !!flick.armedAt, out: dir, grow: sp.grow, at: project((a.pts[0].x + b.pts[0].x) / 2,
                                                            (a.pts[0].y + b.pts[0].y) / 2) };
 
-  if (!l){ flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0; return; }
-  if (out < FLICK_OUT){                        // the L is held, the indexes still in
+  if (!l){ flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0; flick.sepHist.length = 0; return; }
+  if (dir < FLICK_OUT && !swing){              // the L is held, the indexes still in
     flick.outSince = 0;
     if (!flick.lSince) flick.lSince = now;
     // once the L has been held long enough it stays armed for as long as it keeps being held,
@@ -2079,7 +2104,7 @@ function trackFlick(now){
   }
   if (!flick.armedAt) return;                  // indexes out with no L before them: not a flick
   if (now - flick.armedAt > FLICK_WIN){        // the arm went stale — start over
-    flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0; return;
+    flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0; flick.sepHist.length = 0; return;
   }
   if (now < flick.lockUntil) return;
   if (!flick.outSince) flick.outSince = now;
