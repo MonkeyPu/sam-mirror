@@ -53,6 +53,35 @@
   #clock .t{font-size:clamp(38px,calc(var(--sw) * .07),74px);font-variant-numeric:tabular-nums}
   #clock .d{font-size:clamp(11px,calc(var(--sw) * .015),15px);letter-spacing:.26em;text-transform:uppercase;opacity:.95;margin-top:6px;text-shadow:var(--ol)}
 
+  /* v2.10: today's weather under the date, inside the clock block so it moves and turns with
+     it. Its glyph, the current temperature, then the day's high and low. A pinch on it opens
+     the little FEELS LIKE card below */
+  #wthr{
+    position:absolute;left:0;top:100%;margin-top:10px;display:none;width:max-content;
+    align-items:center;gap:10px;
+    font-weight:400;font-size:clamp(13px,calc(var(--sw) * .019),19px);
+    letter-spacing:.05em;line-height:1.1;text-transform:none;opacity:.95;
+  }
+  #wthr.on{display:flex}
+  #wthr .wi{font-size:1.35em;line-height:1;filter:drop-shadow(0 0 10px rgba(105,242,255,.45))}
+  #wthr .wt{font-variant-numeric:tabular-nums}
+  #wthr .whl{font-size:.62em;letter-spacing:.16em;opacity:.85;text-transform:uppercase;
+    text-shadow:var(--ol)}
+  #wpop{
+    position:absolute;left:0;top:100%;margin-top:10px;display:none;
+    padding:12px 16px 11px;border-radius:18px;min-width:188px;
+    background:rgba(0,0,0,.84);border:1.5px solid rgba(105,242,255,.85);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 24px rgba(105,242,255,.28),inset 0 0 22px rgba(105,242,255,.06);
+    -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
+    color:var(--ink);text-shadow:var(--ol);letter-spacing:.06em;line-height:1.3;text-transform:none;
+  }
+  #wpop.open{display:block}
+  #wpop .wp-title{font-size:9.5px;letter-spacing:.32em;opacity:.9;margin-bottom:8px}
+  #wpop .wp-row{display:flex;justify-content:space-between;align-items:baseline;gap:22px;
+    font-size:12px;letter-spacing:.16em;text-transform:uppercase;padding:3px 0}
+  #wpop .wp-row b{font-size:14px;font-weight:600;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+  #wpop .wp-row.sep{margin-top:4px;padding-top:7px;border-top:1px solid rgba(105,242,255,.35)}
+
   #mark{
     position:absolute;right:22px;top:calc(env(safe-area-inset-top) + 20px);
     font-size:12px;letter-spacing:.42em;color:var(--ink);opacity:1;
@@ -60,15 +89,15 @@
   }
   #mark #ver{margin-left:8px;letter-spacing:.12em;font-size:11px;opacity:.75}
 
-  /* v2.9: a small red dot in the top right corner while hand tracking is on — nothing at all
-     when it is off (the L-flick gesture), so a glance says whether the mirror is listening */
+  /* v2.10: the small red dot in the top right corner now means hand tracking is OFF (the
+     L-flick switched the hands off) — nothing at all while the mirror is listening */
   #trkdot{
     position:absolute;right:6px;top:calc(env(safe-area-inset-top) + 14px);
     width:10px;height:10px;border-radius:50%;background:#FF3B30;
     box-shadow:0 0 0 2px rgba(0,0,0,.85),0 0 10px rgba(255,59,48,.95);
-    opacity:0;transition:opacity .2s ease;pointer-events:none;
+    opacity:1;transition:opacity .2s ease;pointer-events:none;
   }
-  #trkdot.on{opacity:1}
+  #trkdot.hide{opacity:0}
 
   /* two round buttons at the top: the schedule just to the right of the clock (measureHud
      puts it there), the gear top right — pinch to
@@ -125,8 +154,7 @@
     padding-bottom:9px;margin-bottom:7px;border-bottom:2px solid rgba(105,242,255,.8);
     text-shadow:var(--ol)}
   /* the day strip — Timeline's DayStrip in the mirror's blue on dark: hour gutter and one
-     column of flush blocks as tall as they last, the NowBar riding with the clock (ported back
-     from the gesture build, v71) */
+     column of flush blocks as tall as they last (v2.10: the NowBar progress line is gone) */
   #sched .strip{display:grid;grid-template-columns:40px 1fr;
     height:clamp(240px, calc(var(--sh) * .36), 380px)}
   #sched .hrs{position:relative;border-right:2px solid rgba(105,242,255,.55)}
@@ -147,14 +175,7 @@
     text-shadow:0 0 12px rgba(105,242,255,.7);
     box-shadow:inset 0 0 18px rgba(105,242,255,.14)}
   #sched .sb.now .st{color:var(--ink)}
-  #sched .nowbar{position:absolute;left:0;right:0;height:0;pointer-events:none}
-  #sched .nowbar i{position:absolute;left:0;right:0;top:-1px;height:1px;
-    background:rgba(190,248,255,.7);box-shadow:0 0 10px rgba(105,242,255,.85)}
-  #sched .nowbar b{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);
-    font-size:9px;font-weight:600;letter-spacing:.06em;font-variant-numeric:tabular-nums;
-    padding:2px 8px;border-radius:999px;color:#fff;
-    background:rgba(3,9,13,.86);border:1px solid rgba(105,242,255,.35);
-    box-shadow:0 0 12px rgba(105,242,255,.35)}
+  #sched .nowbar{display:none}   /* v2.10: no progress line in the timetable */
   #sched .sf{margin-top:10px;padding-top:9px;border-top:1px solid rgba(105,242,255,.18);
     font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
     color:rgba(160,245,255,.72)}
@@ -205,14 +226,14 @@
     line-height:1.4;width:clamp(150px, calc(var(--sw) * .2), 240px);height:32px;
     display:flex;align-items:center;justify-content:center;
     color:rgba(232,255,214,.97);text-shadow:var(--ol)}
-  #fitx,#fitward{
+  #fitx,#fitward,#fitwand{
     width:44px;height:44px;border-radius:50%;
     display:grid;place-items:center;
     border:1.5px solid rgba(180,255,60,.9);background:rgba(0,0,0,.8);
     box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 16px rgba(180,255,60,.35);
     color:var(--lime);filter:drop-shadow(0 0 8px rgba(180,255,60,.7));
   }
-  #fitx svg,#fitward svg{width:18px;height:18px;display:block}
+  #fitx svg,#fitward svg,#fitwand svg{width:18px;height:18px;display:block}
   /* the wardrobe card: the clothes in garments/, one photo tile each, opened by the hanger
      button at the top of Fitter's column. A tile pinched takes that piece on or off the person
      and lights while it is worn */
@@ -295,6 +316,160 @@
   #boot .sub{font-size:11px;letter-spacing:.36em;text-transform:uppercase;color:var(--ink);opacity:.55}
   #boot .msg{font-size:13px;letter-spacing:.08em;color:rgba(255,255,255,.6);max-width:34em;line-height:1.7}
   #boot .msg b{color:#FF8A7A;font-weight:500}
+
+  /* ==========================================================================
+     v2.11 — THE APPLE PASS. A last override layer: same boxes, same layout, only the surface
+     changes. SF type instead of a wide-tracked display face, frosted "thick material" cards,
+     translucent iOS controls, Apple's system colours in dark appearance (cyan #64D2FF, green
+     #30D158, blue #0A84FF, red #FF453A) and soft shadows instead of the hard black outline.
+     Every selector here repeats one above it, so it wins on order alone and none of the lay-
+     out rules (which the hand tracking measures against) move.
+     ========================================================================== */
+  :root{
+    --ink:#64D2FF;                       /* Apple systemCyan, dark appearance */
+    --ink-soft:rgba(100,210,255,.25);
+    --lime:#30D158;                      /* Apple systemGreen, dark appearance */
+    --blue:#0A84FF;
+    --label:rgba(255,255,255,.96);
+    --label2:rgba(235,235,245,.6);
+    --label3:rgba(235,235,245,.3);
+    --hair:rgba(255,255,255,.12);
+    --glass:rgba(28,28,30,.66);
+    --ol:0 0 2px rgba(0,0,0,.55), 0 1px 6px rgba(0,0,0,.45);
+    --ease:cubic-bezier(.32,.72,0,1);
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",system-ui,sans-serif;
+  }
+  html,body{font-family:var(--font);-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
+
+  /* the clock reads like a lock screen: white, tight, sitting on a soft shadow */
+  #clock{color:#fff;font-weight:600;letter-spacing:-.04em;line-height:.92;
+    text-shadow:0 1px 2px rgba(0,0,0,.45),0 6px 30px rgba(0,0,0,.55)}
+  #clock .d{font-size:clamp(12px,calc(var(--sw) * .016),17px);font-weight:500;letter-spacing:-.01em;
+    text-transform:none;color:var(--label2);margin-top:8px;opacity:1;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+
+  /* the weather line, in the iPhone Weather widget's language: a filled glyph, the temperature,
+     then the day's range in secondary type */
+  #wthr{gap:9px;font-weight:500;letter-spacing:-.01em;color:#fff;opacity:1;
+    text-shadow:0 1px 3px rgba(0,0,0,.55)}
+  #wthr .wi{width:1.5em;height:1.5em;display:grid;place-items:center;filter:none}
+  #wthr .wi svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 3px rgba(0,0,0,.4))}
+  #wthr .wt{font-weight:500;font-variant-numeric:tabular-nums}
+  #wthr .whl{font-size:.66em;font-weight:500;letter-spacing:-.01em;text-transform:none;
+    color:var(--label2);opacity:1;text-shadow:none}
+
+  /* the feels-like card: frosted, hairline edge, no neon */
+  #wpop{padding:15px 18px 13px;border-radius:22px;min-width:200px;background:var(--glass);
+    border:.5px solid var(--hair);color:var(--label);letter-spacing:-.01em;text-transform:none;
+    text-shadow:none;box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 .5px 0 rgba(255,255,255,.07);
+    -webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8)}
+  #wpop .wp-title{font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--label2);margin-bottom:10px}
+  #wpop .wp-row{gap:26px;font-size:13px;font-weight:500;letter-spacing:-.01em;text-transform:none;
+    color:var(--label2);padding:4px 0}
+  #wpop .wp-row b{font-size:16px;font-weight:600;color:var(--label);font-variant-numeric:tabular-nums}
+  #wpop .wp-row.sep{border-top:.5px solid var(--hair);margin-top:6px;padding-top:9px}
+
+  /* the SAM mark: quiet secondary type rather than a glowing label */
+  #mark{font-size:11px;font-weight:600;letter-spacing:.28em;color:var(--label2);
+    text-shadow:0 1px 3px rgba(0,0,0,.5)}
+  #mark #ver{margin-left:9px;font-size:10px;font-weight:500;letter-spacing:.02em;opacity:1;
+    color:var(--label3)}
+  #trkdot{background:#FF453A;box-shadow:0 0 0 2px rgba(0,0,0,.45)}
+
+  /* controls: iOS translucent circles that fill with system blue while their card is open */
+  #gear,#schedbtn,#libx,#fitx,#fitward,#fitwand{background:rgba(118,118,128,.32);
+    border:.5px solid rgba(255,255,255,.18);color:#fff;filter:none;
+    -webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);
+    box-shadow:0 2px 12px rgba(0,0,0,.3),inset 0 .5px 0 rgba(255,255,255,.14);
+    transition:background .2s var(--ease),border-color .2s var(--ease),box-shadow .2s var(--ease)}
+  #gear svg,#schedbtn .ic,#libx svg,#fitx svg,#fitward svg,#fitwand svg{opacity:.96}
+  #schedbtn .ring .trk{stroke:rgba(255,255,255,.2)}
+  #schedbtn .ring .prg{stroke:var(--ink);filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+  #schedLeft{font-size:10px;font-weight:600;letter-spacing:0;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+  #schedbtn.on{background:rgba(10,132,255,.88);border-color:rgba(255,255,255,.28);color:#fff;
+    box-shadow:0 4px 20px rgba(10,132,255,.5),inset 0 .5px 0 rgba(255,255,255,.2)}
+
+  /* the cards: one recipe — thick dark material, hairline edge, soft drop shadow */
+  #sched,#panel,#lib,#ward{background:var(--glass);border:.5px solid var(--hair);
+    box-shadow:0 20px 60px rgba(0,0,0,.55),inset 0 .5px 0 rgba(255,255,255,.07);
+    -webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8)}
+  #sched,#ward,#lib{border-radius:30px}
+  #panel{border-radius:32px}
+
+  /* v2.13 — the schedule card is sized by its button, not by the viewport. placeSched() puts
+     the icon's own (home) diameter on --sd, so the card is always 7.4 icons across and 5.4
+     icons tall, and it grows at exactly the icon's rate when the icon is stretched */
+  #sched{width:calc(var(--sd, 50px) * 7.4)}
+  #sched .strip{height:calc(var(--sd, 50px) * 5.4)}
+  /* the library arrives the way a selection does: a quiet fade and a whisper of scale */
+  #lib.open{animation:libIn .22s var(--ease)}
+  @keyframes libIn{from{opacity:0;scale:.96}to{opacity:1;scale:1}}
+
+  /* the timetable */
+  #sched .sh{font-size:13px;font-weight:600;letter-spacing:-.01em;text-transform:none;
+    color:var(--label);border-bottom:.5px solid var(--hair);padding-bottom:11px;margin-bottom:10px;
+    text-shadow:none}
+  #sched .sh #schedRot{color:var(--label2);font-weight:500}
+  #sched .hrs{border-right:.5px solid var(--hair)}
+  #sched .hrs span{right:8px;font-size:10px;font-weight:500;letter-spacing:-.01em;
+    color:var(--label3);text-shadow:none}
+  #sched .col{padding-left:3px}
+  #sched .sb{border-top:.5px solid rgba(255,255,255,.09);padding:0 10px;letter-spacing:-.01em}
+  #sched .sb:first-child{border-top:none}
+  #sched .sb .sn{font-weight:600}
+  #sched .sb .st{color:var(--label2);font-weight:500}
+  #sched .sb.rest{opacity:.28}
+  #sched .sb.past{opacity:.3}
+  #sched .sb.now{background:rgba(10,132,255,.22);color:#fff;text-shadow:none;box-shadow:none;
+    border-radius:10px}
+  #sched .sb.now .st{color:var(--ink)}
+  #sched .sf{border-top:.5px solid var(--hair);margin-top:11px;padding-top:10px;font-size:11px;
+    font-weight:500;letter-spacing:-.01em;text-transform:none;color:var(--label2)}
+
+  /* the app library */
+  #libapps .app{background:rgba(118,118,128,.2);border:.5px solid rgba(255,255,255,.14);
+    color:#fff;box-shadow:inset 0 .5px 0 rgba(255,255,255,.1)}
+  #libapps .app svg{filter:none;color:var(--lime)}
+  #libapps .an{font-size:10px;font-weight:600;letter-spacing:-.01em;color:var(--label2);text-shadow:none}
+
+  /* Fitter's own column and wardrobe */
+  #fitstat{font-size:11px;font-weight:500;letter-spacing:-.01em;text-transform:none;
+    color:var(--label2);text-shadow:0 1px 3px rgba(0,0,0,.5)}
+  #ward .wh{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--label2);text-shadow:none}
+  #wardgrid .wg{border:.5px solid var(--hair);background:rgba(255,255,255,.06);border-radius:20px;
+    color:var(--label)}
+  #wardgrid .wn{font-size:10px;font-weight:600;letter-spacing:-.01em;text-transform:none;
+    color:var(--label2);text-shadow:none}
+  #wardgrid .wg.on{border-color:rgba(48,209,88,.9);background:rgba(48,209,88,.16);
+    box-shadow:inset 0 .5px 0 rgba(255,255,255,.12)}
+  #wardgrid .wg.on .wn{color:var(--lime)}
+  #wardgrid .wempty{font-size:11px;letter-spacing:-.01em;text-transform:none;color:var(--label2);
+    text-shadow:none}
+
+  /* the settings panel: translucent iOS circles, blue while on */
+  #panel .ph{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--label2);text-shadow:none}
+  #panel .opt{background:rgba(118,118,128,.22);border:.5px solid rgba(255,255,255,.16);
+    color:var(--label);font-size:clamp(9px,calc(var(--sw) * .0115),11px);font-weight:500;
+    letter-spacing:-.01em;text-shadow:none;box-shadow:inset 0 .5px 0 rgba(255,255,255,.1);
+    transition:background .2s var(--ease),color .2s var(--ease),border-color .2s var(--ease)}
+  #panel .opt.rect{border-radius:18px;letter-spacing:-.01em}
+  #panel .opt.on{background:rgba(10,132,255,.9);border-color:transparent;color:#fff;text-shadow:none;
+    box-shadow:0 4px 18px rgba(10,132,255,.45),inset 0 .5px 0 rgba(255,255,255,.2)}
+
+  #stats{font-size:11px;font-weight:500;letter-spacing:-.01em;text-transform:none;color:var(--label2);
+    text-shadow:0 1px 3px rgba(0,0,0,.5)}
+
+  /* boot: SF type and a spinner that looks like it came with the system */
+  #boot{gap:16px}
+  #boot .logo{font-size:clamp(46px,calc(var(--sw) * .10),92px);font-weight:700;letter-spacing:-.045em;
+    color:#fff;text-shadow:none;margin-right:0}
+  #boot .sub{font-size:13px;font-weight:500;letter-spacing:-.01em;text-transform:none;
+    color:var(--label2);opacity:1}
+  #boot .msg{font-size:14px;letter-spacing:-.01em;color:var(--label2);max-width:32em;line-height:1.5}
+  #boot .msg b{color:#FF453A;font-weight:600}
+  #boot .spin{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.16);
+    border-top-color:rgba(255,255,255,.9);animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -303,8 +478,17 @@
   <video id="cam" playsinline autoplay muted></video>
   <canvas id="hud"></canvas>
 
-  <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v2.9</span></div>
+  <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div>
+    <div id="wthr"><span class="wi"></span><span class="wt"></span><span class="whl"></span>
+      <div id="wpop">
+        <div class="wp-title">FEELS LIKE</div>
+        <div class="wp-row"><span>Now</span><b id="wfn">–</b></div>
+        <div class="wp-row sep"><span>High</span><b id="wfh">–</b></div>
+        <div class="wp-row"><span>Low</span><b id="wfl">–</b></div>
+      </div>
+    </div>
+  </div>
+  <div id="mark">SAM<span id="ver">v2.13</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -351,6 +535,15 @@
         <path d="M3.5 19.5l8.5 -6.5l8.5 6.5a1 1 0 0 1 -.6 1.8h-15.8a1 1 0 0 1 -.6 -1.8z"/>
       </svg>
     </div>
+    <div id="fitwand" title="Magic fit">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 20 15.2 8.8"/>
+        <path d="M13.6 7.2l3.2 3.2"/>
+        <path d="M18.6 3.4l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>
+        <path d="M6 3.8l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z"/>
+      </svg>
+    </div>
     <div id="fitx" title="Close">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
         <path d="M6 6l12 12M18 6L6 18"/>
@@ -365,6 +558,7 @@
   <div id="boot">
     <div class="logo">SAM</div>
     <div class="sub">Smart Augmented Mirror</div>
+    <div class="spin"></div>
     <div class="msg" id="bootMsg">starting camera…</div>
   </div>
 </div>
@@ -384,6 +578,7 @@ const bootEl  = document.getElementById('boot');
 const bootMsg = document.getElementById('bootMsg');
 const statsEl = document.getElementById('stats');
 const clockEl = document.getElementById('clock');
+const wthrEl  = document.getElementById('wthr');
 const trkDot  = document.getElementById('trkdot');
 
 /* ---------- state ---------- */
@@ -726,15 +921,7 @@ function renderSched(){
     hrs += '<span style="top:' + pct(h) + '">' + clockStr(h) + '</span>';
   schedHrsEl.innerHTML = hrs;
 
-  // the strip: flush blocks whose height is their real duration, the NowBar riding with the clock
-  let bar = '';
-  if (minute < dayEnd){
-    const clamped = Math.min(dayEnd, Math.max(dayStart, minute));
-    const label = cur ? Math.max(0, cur.end - minute) + 'm'
-                      : (minute < dayStart ? (dayStart - minute) + 'm' : '');
-    bar = '<div class="nowbar" style="top:' + pct(clamped) + '"><i></i>' +
-          (label ? '<b>' + label + '</b>' : '') + '</div>';
-  }
+  // the strip: flush blocks whose height is their real duration (v2.10: no progress line)
   schedColEl.innerHTML = blocks.map(b => {
     const cls = 'sb' + (b.kind === 'rest' ? ' rest' : '') +
                 (b === cur ? ' now' : (minute >= b.end ? ' past' : ''));
@@ -742,28 +929,42 @@ function renderSched(){
            (b.title ? '<span class="sn">' + b.title + '</span><span class="st">' +
                       clockStr(b.start) + '–' + clockStr(b.end) + '</span>' : '') +
            '</div>';
-  }).join('') + bar;
+  }).join('');
   schedFootEl.textContent = statusLine(blocks, minute);
   if (sched.open) placeSched();
 }
 
-// the card hangs centred under its button
+// the card hangs centred under its button, and it is as big as the button is: its scale is the
+// button's own (v2.10), so stretching the button stretches the timetable with it
 function placeSched(){
   if (!sched.open) return;
   const g = hud.items.find(it => it.name === 'SCHEDULE');
   if (!g || g.x == null) return;
-  sched.s = 1;
-  applyHud(sched);                               // its width is CSS-given, so any spot measures it
+  sched.bx = g.x; sched.by = g.y; sched.bs = g.s;   // where the button was, so the tick can follow it
+  // v2.13: the card is expressed in the icon's own units — --sd is the button's home diameter
+  // (the stylesheet sizes the card in icons), and the card's scale is the button's stretch
+  // from home, so the two grow at exactly the same rate and the card can never outrun it
+  schedEl.style.setProperty('--sd', (g.rw * 2).toFixed(1) + 'px');
+  sched.s = g.s / (g.hs || 1);
+  applyHud(sched);
   const r = boxOf(schedEl);
   sched.rw = Math.max(20, r.width  / 2);
   sched.rh = Math.max(20, r.height / 2);
   sched.x = g.x;
-  sched.y = g.y + g.rh * g.s + 14 + sched.rh;    // top edge just under the icon
+  sched.y = g.y + g.rh * g.s + 14 * g.s + sched.rh;   // top edge just under the icon
   sched.marginX = Math.min(sched.rw, S.w / 2);
   sched.marginY = Math.min(sched.rh, S.h / 2);
   applyHud(sched);
   const m = uiMargins();
   clampItem(sched, Math.max(sched.marginX, m.mx), Math.max(sched.marginY, m.my));
+}
+
+// the open card follows its button: drag it, throw it or stretch it and the card comes along
+function followSchedBtn(){
+  if (!sched.open) return;
+  const g = hud.items.find(it => it.name === 'SCHEDULE');
+  if (!g || g.x == null) return;
+  if (g.x !== sched.bx || g.y !== sched.by || g.s !== sched.bs) placeSched();
 }
 
 function toggleSched(){
@@ -929,22 +1130,20 @@ function updateLibrary(live, now){
   if (!big && now - G.apart > LIB_ABORT) dropLib();    // apart, nothing big drawn, long ago: drop it
 }
 
-// while the hands are drawing, the rectangle they span is outlined on the mirror
+// while the hands are drawing, the rectangle they span is outlined on the mirror — the same
+// marquee the desktop shows when you drag a selection (v2.13): a translucent fill and a
+// hairline edge, no dashes and no glow
 function drawLibPreview(){
   const b = libG.box;
   if (!libG.armed || !b || b.w < 24 || b.h < 24) return;
-  const big = b.w >= LIB_MIN_W && b.h >= LIB_MIN_H;
+  const big = b.w >= LIB_MIN_W && b.h >= LIB_MIN_H;   // big enough to become the library
   ctx.save();
-  ctx.setLineDash([9, 9]);
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = 'rgba(0,0,0,.9)';                        // black outline under the neon
-  ctx.lineWidth = big ? 7 : 5;
-  ctx.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
-  ctx.strokeStyle = big ? 'rgba(105,242,255,.95)' : 'rgba(105,242,255,.55)';
-  ctx.lineWidth = big ? 2.5 : 2;
-  ctx.shadowColor = 'rgba(105,242,255,.9)';
-  ctx.shadowBlur = 18;
-  ctx.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+  roundRectPath(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 4);
+  ctx.fillStyle = big ? 'rgba(10,132,255,.26)' : 'rgba(255,255,255,.12)';
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = big ? 'rgba(255,255,255,.6)' : 'rgba(255,255,255,.32)';
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -955,17 +1154,19 @@ function drawLibPreview(){
    that. On the stage it is only a small column at the right edge: the X that closes it and the
    status line, and as a HUD item it drags and sizes like the rest. */
 const POSE_MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+// v2.10: body only — the face points (0–10) are neither tracked nor drawn any more
 const POSE_EDGES = [
-  [0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],[9,10],
   [11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[17,19],
   [12,14],[14,16],[16,18],[16,20],[16,22],[18,20],
   [11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[27,31],[29,31],
   [24,26],[26,28],[28,30],[28,32],[30,32],
 ];
+const POSE_FIRST = 11;                 // first body landmark: everything below it is the face
 
 const fitterEl  = document.getElementById('fitter');
 const fitXEl    = document.getElementById('fitx');
 const fitWardEl = document.getElementById('fitward');
+const fitWandEl = document.getElementById('fitwand');
 const fitStatEl = document.getElementById('fitstat');
 const libAppsEl = document.getElementById('libapps');
 
@@ -976,6 +1177,8 @@ const fitter = {
 const fitX = { name: 'FITTER CLOSE', draggable: false, press(){ closeFitter(); } };
 // the hanger button at the top of the column: opens (or closes) the wardrobe card
 const fitWard = { name: 'FITTER WARDROBE', draggable: false, press(){ toggleWard(); } };
+// v2.10: the magic wand — builds the best-looking outfit out of the clothes in garments/
+const fitWand = { name: 'FITTER MAGIC FIT', draggable: false, press(){ magicFit(); } };
 
 // the apps the library holds. One so far: Fitter. Pressing a tile closes the library and opens
 // the app on the stage — but only while the library is not held: mid-drag or mid-size a pinch
@@ -1061,6 +1264,9 @@ function measureFitter(){
   fitter.wb = { dx: fitWardEl.offsetLeft + fitWardEl.offsetWidth  / 2 - fitter.rw,
                 dy: fitWardEl.offsetTop  + fitWardEl.offsetHeight / 2 - fitter.rh,
                 rw: fitWardEl.offsetWidth / 2, rh: fitWardEl.offsetHeight / 2 };
+  fitter.wdb = { dx: fitWandEl.offsetLeft + fitWandEl.offsetWidth  / 2 - fitter.rw,
+                 dy: fitWandEl.offsetTop  + fitWandEl.offsetHeight / 2 - fitter.rh,
+                 rw: fitWandEl.offsetWidth / 2, rh: fitWandEl.offsetHeight / 2 };
   const m = marginOf(fitter);
   fitter.x = clamp(S.w / 2, m.mx, Math.max(m.mx, S.w - m.mx));   // the row hangs at the top centre
   fitter.y = clamp(fitter.y, m.my, Math.max(m.my, S.h - m.my));
@@ -1075,7 +1281,7 @@ function updatePose(res, now){
   if (lm){
     fitter.seen = now;
     let n = 0;
-    for (const p of lm) if ((p.visibility ?? 1) > 0.5) n++;
+    for (let i = POSE_FIRST; i < lm.length; i++) if ((lm[i].visibility ?? 1) > 0.5) n++;
     fitter.stat = 'body tracked · ' + n + ' points' + wardrobeTag();
   } else fitter.stat = 'searching for body…';
   paintFitStat();
@@ -1087,7 +1293,7 @@ function drawPose(now){
   const alpha = Math.max(0, Math.min(1, 1 - (now - fitter.seen) / 450));
   if (alpha <= 0.01) return;
   const pts = lm.map(p => project(p.x, p.y));
-  const vis = lm.map(p => (p.visibility ?? 1) > 0.4);
+  const vis = lm.map((p, i) => i >= POSE_FIRST && (p.visibility ?? 1) > 0.4);   // body only, no face
   const unit = Math.max(1, Math.min(S.w, S.h) / 760);
 
   ctx.save();
@@ -1095,8 +1301,8 @@ function drawPose(now){
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // the bones: black outline first, neon lime over it — it reads over a bright reflection
-  for (const pass of [[9, 'rgba(0,0,0,.9)', 0], [4.2, '#B4FF3C', 22]]){
+  // the bones: a soft dark pass first, then system green — it reads over a bright reflection
+  for (const pass of [[7.5, 'rgba(0,0,0,.55)', 0], [3.4, '#30D158', 0]]){
     ctx.strokeStyle = pass[1];
     ctx.lineWidth = pass[0] * unit;
     ctx.shadowColor = pass[1];
@@ -1110,16 +1316,14 @@ function drawPose(now){
     ctx.stroke();
   }
 
-  // the joints: a hard black disc with a smaller neon one inside
+  // the joints: a soft dark disc with a small white one inside — no glow
   for (let i = 0; i < pts.length; i++){
     if (!vis[i]) continue;
     ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(0,0,0,.9)';
-    ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 5.4 * unit, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = i === 0 ? '#FFFFFF' : '#B4FF3C';
-    ctx.shadowColor = '#B4FF3C';
-    ctx.shadowBlur = 14 * unit;
-    ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 3.2 * unit, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 4.8 * unit, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = i === 0 ? 'rgba(255,255,255,.95)' : '#30D158';
+    ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 2.8 * unit, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
@@ -1158,25 +1362,93 @@ async function loadWardrobe(){
   if (ward.open){ renderWard(); placeWard(); }    // the card was open before the list arrived
 }
 
+/* v2.10: no panel mapping for now — the whole photo is laid on the person in the place its slot
+   says (shirt → top, shorts → legs, …). The quad is in body units: u 0 = the photo's left side,
+   u 1 its right, v 0 = the shoulder line, v 1 = the hip line, and v runs on down the legs. */
+const SLOTS = ['top', 'outer', 'dress', 'bottom', 'shoes', 'accessory'];
+const SLOT_QUADS = {
+  top:       [[-0.06, -0.06], [1.06, -0.06], [1.06, 1.14], [-0.06, 1.14]],
+  outer:     [[-0.12, -0.09], [1.12, -0.09], [1.12, 1.22], [-0.12, 1.22]],
+  dress:     [[-0.08, -0.05], [1.08, -0.05], [1.08, 2.30], [-0.08, 2.30]],
+  bottom:    [[-0.02, 0.90], [1.02, 0.90], [1.02, 2.75], [-0.02, 2.75]],
+  shoes:     [[-0.02, 2.52], [1.02, 2.52], [1.02, 2.98], [-0.02, 2.98]],
+  accessory: [[ 0.28, -0.34], [0.72, -0.34], [0.72, 0.06], [0.28, 0.06]],
+};
+// the layers that stack on the torso: the highest is worn on the person, the rest sit beside
+const LAYER = { outer: 3, dress: 2, top: 2, bottom: 1, shoes: 1, accessory: 0 };
+
+function guessType(name, slot){
+  const n = String(name).toLowerCase();
+  for (const t of ['hoodie','jacket','coat','blazer','cardigan','sweatshirt','jumper','sweater',
+                   'tee','t-shirt','shirt','polo','tank','vest','shorts','jeans','trousers',
+                   'pants','skirt','dress','sneakers','shoes','boots','cap','hat'])
+    if (n.includes(t)) return t;
+  return slot;
+}
+
+// the garment's own colour, averaged over its opaque pixels (the background is already cut out);
+// an optional hex `color` in the spec wins. Kept as HSL so the magic fit can judge pairings
+function colourOf(img, specColor){
+  const N = 48;
+  let r = 0, g = 0, b = 0, n = 0;
+  try{
+    const c = document.createElement('canvas'); c.width = N; c.height = N;
+    const x = c.getContext('2d', { willReadFrequently:true });
+    x.drawImage(img, 0, 0, N, N);
+    const d = x.getImageData(0, 0, N, N).data;
+    for (let i = 0; i < d.length; i += 4){
+      if (d[i + 3] < 160) continue;
+      r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+    }
+  }catch(e){ return null; }
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(specColor || '').trim());
+  if (m){
+    const v = parseInt(m[1], 16);
+    r = (v >> 16) & 255; g = (v >> 8) & 255; b = v & 255; n = 1;
+  }
+  if (!n) return null;
+  const R = r / n / 255, G = g / n / 255, B = b / n / 255;
+  const mx = Math.max(R, G, B), mn = Math.min(R, G, B), l = (mx + mn) / 2, dd = mx - mn;
+  const sat = dd ? dd / (1 - Math.abs(2 * l - 1) || 1) : 0;
+  let hue = 0;
+  if (dd){
+    hue = mx === R ? ((G - B) / dd) % 6 : mx === G ? (B - R) / dd + 2 : (R - G) / dd + 4;
+    hue *= 60; if (hue < 0) hue += 360;
+  }
+  const hex = '#' + [r / n, g / n, b / n].map(v =>
+    Math.round(v).toString(16).padStart(2, '0')).join('');
+  return { h: hue, s: sat, l, hex };
+}
+
+// how well two colours sit together: neutrals go with anything, near hues and opposite hues
+// please the eye, the muddy in-between clashes
+function harmony(a, b){
+  if (!a || !b) return 0.25;
+  const neutral = c => c.s < 0.16 || c.l < 0.14 || c.l > 0.86;
+  if (neutral(a) || neutral(b)) return 0.7;
+  let dh = Math.abs(a.h - b.h); if (dh > 180) dh = 360 - dh;
+  const analog = Math.max(0, 1 - dh / 50) * 0.85;
+  const comp   = Math.max(0, 1 - Math.abs(dh - 180) / 45) * 0.75;
+  const clash  = (dh > 65 && dh < 135) ? -0.75 : 0;
+  return analog + comp + clash;
+}
+
 async function loadGarment(id){
   try{
     const r = await fetch('garments/' + id + '/spec.json', { cache:'no-cache' });
     if (!r.ok) throw new Error('spec ' + r.status);
     const spec = await r.json();
-    const panels = (Array.isArray(spec.panels) ? spec.panels : []).filter(p =>
-      p && Array.isArray(p.img) && Array.isArray(p.body) &&
-      p.img.length === 4 && p.body.length === 4).map(p => ({
-        img:  p.img.map(c => [Number(c?.[0]) || 0, Number(c?.[1]) || 0]),
-        body: p.body.map(c => [Number(c?.[0]) || 0, Number(c?.[1]) || 0]),
-      }));
-    if (!panels.length) throw new Error('no usable panels');
     const raw = new Image();
     raw.src = 'garments/' + id + '/' + (spec.photo || 'photo.jpg');
     await raw.decode();
     const img = preparePhoto(raw, spec.cutout !== false);
     const a = spec.adjust || {};
+    const slot = SLOTS.includes(spec.slot) ? spec.slot : 'top';
     return {
-      id, name: spec.name || id, img, w: img.width, h: img.height, panels, worn: true,
+      id, name: spec.name || id, img, w: img.width, h: img.height, worn: true,
+      slot,                                                  // where on the body the photo goes
+      type: String(spec.type || guessType(spec.name || id, slot)).toLowerCase(),
+      colour: colourOf(img, spec.color),                     // its own colour, read off the photo
       opacity: typeof spec.opacity === 'number' ? spec.opacity : 1,
       adjust: { u: Number(a.u) || 0, v: Number(a.v) || 0,
                 su: Number(a.su) || 1, sv: Number(a.sv) || 1 },
@@ -1356,6 +1628,41 @@ function measureWard(){
   clampItem(ward, ward.marginX, ward.marginY);
 }
 
+/* ---------- THE MAGIC FIT (v2.10): the wand builds the best-looking outfit out of the clothes ---------- */
+/* It tries every combination of what is in garments/ — one piece per slot, a dress on its own —
+   scores it on how complete it is (a top and a bottom, shoes, a layer) and on how well the
+   garments' colours sit together (harmony(), read off each photo), and wears the winner. The
+   furthest layer ends up on the person, any inner layer beside them (drawGarments). */
+function magicFit(){
+  if (!wardrobe.loaded){ loadWardrobe(); actionFlash('LOADING WARDROBE'); return; }
+  const by = {};
+  for (const gm of wardrobe.list) (by[gm.slot] = by[gm.slot] || []).push(gm);
+  const pick = slot => [null, ...(by[slot] || [])];
+  let best = null, bestScore = -1e9;
+  for (const dress of pick('dress'))
+  for (const top of pick('top'))
+  for (const outer of pick('outer'))
+  for (const bottom of pick('bottom'))
+  for (const shoes of pick('shoes')){
+    if (dress && (top || bottom)) continue;         // a dress is the whole outfit on its own
+    const set = [dress, top, outer, bottom, shoes].filter(Boolean);
+    if (!set.length) continue;
+    let score = 0;
+    if ((top || outer) && (bottom || dress)) score += 1.4;   // a complete look beats half of one
+    if (top && outer) score += 0.35;                         // layers, when the wardrobe has them
+    if (shoes) score += 0.3;
+    for (let i = 0; i < set.length; i++)
+      for (let j = i + 1; j < set.length; j++)
+        score += 0.55 * harmony(set[i].colour, set[j].colour);
+    if (score > bestScore){ bestScore = score; best = set; }
+  }
+  if (!best){ actionFlash('NOTHING TO WEAR'); return; }
+  for (const gm of wardrobe.list) gm.worn = best.includes(gm);
+  if (ward.open){ renderWard(); placeWard(); }
+  paintFitStat();
+  actionFlash('MAGIC FIT · ' + best.map(g => g.name).join(' + ').toUpperCase());
+}
+
 function drawGarments(now){
   if (!wardrobe.list.length) return;
   const lm = fitter.pts;
@@ -1370,20 +1677,46 @@ function drawGarments(now){
     const hx = HL.x + u * (HR.x - HL.x), hy = HL.y + u * (HR.y - HL.y);
     return { x: sx + v * (hx - sx), y: sy + v * (hy - sy) };
   };
+  const worn = wardrobe.list.filter(g => g.worn);
+  if (!worn.length) return;
+
+  // layers: the furthest layer goes on the person, anything under it is shown slightly
+  // smaller, to the side
+  const torso = worn.filter(g => LAYER[g.slot] >= 2)
+                    .sort((a, b) => LAYER[b.slot] - LAYER[a.slot]);
+  const onBody = worn.filter(g => LAYER[g.slot] < 2).concat(torso.slice(0, 1));
+  const inner  = torso.slice(1);
+
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  for (const gm of wardrobe.list){
-    if (!gm.worn) continue;                        // taken off in the wardrobe card
+
+  // the whole photo, laid on the body where its slot says
+  for (const gm of onBody){
+    const quad = SLOT_QUADS[gm.slot] || SLOT_QUADS.top;
     const adj = gm.adjust;
+    const t = quad.map(([u, v]) => body(u * adj.su + adj.u, v * adj.sv + adj.v));
+    const s = [{ x:0, y:0 }, { x:gm.w, y:0 }, { x:gm.w, y:gm.h }, { x:0, y:gm.h }];
     ctx.globalAlpha = alpha * gm.opacity;
-    for (const p of gm.panels){
-      const s = p.img.map(([x, y]) => ({ x: x * gm.w, y: y * gm.h }));
-      const t = p.body.map(([u, v]) => body(u * adj.su + adj.u, v * adj.sv + adj.v));
-      const A = growTri([t[0], t[1], t[2]], 0.6), B = growTri([t[0], t[2], t[3]], 0.6);
-      texTri(gm.img, s[0], s[1], s[2], A[0], A[1], A[2]);
-      texTri(gm.img, s[0], s[2], s[3], B[0], B[1], B[2]);
-    }
+    const A = growTri([t[0], t[1], t[2]], 0.6), B = growTri([t[0], t[2], t[3]], 0.6);
+    texTri(gm.img, s[0], s[1], s[2], A[0], A[1], A[2]);
+    texTri(gm.img, s[0], s[2], s[3], B[0], B[1], B[2]);
+  }
+
+  // the inner layers: smaller, in a column beside the person
+  if (inner.length){
+    const sw = Math.hypot(SR.x - SL.x, SR.y - SL.y) || 1;
+    const midX = (SL.x + SR.x + HL.x + HR.x) / 4;
+    const midY = (SL.y + SR.y + HL.y + HR.y) / 4;
+    inner.forEach((gm, i) => {
+      const w = sw * 0.52, h = w * (gm.h / gm.w);
+      const cx = midX - sw * (0.95 + 0.72 * i) - w / 2;
+      ctx.save();
+      ctx.globalAlpha = alpha * gm.opacity * 0.95;
+      ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 18;
+      ctx.drawImage(gm.img, cx - w / 2, midY - h / 2, w, h);
+      ctx.restore();
+    });
   }
   ctx.restore();
 }
@@ -1399,8 +1732,8 @@ function drawLibDbg(){
   ctx.textAlign = 'center';
   ctx.font = '600 ' + (14 * unit).toFixed(0) + 'px ui-monospace, Menlo, monospace';
   ctx.fillStyle = '#FFFFFF';
-  ctx.shadowColor = 'rgba(105,242,255,1)';
-  ctx.shadowBlur = 18 * unit;
+  ctx.shadowColor = 'rgba(0,0,0,.85)';
+  ctx.shadowBlur = 6 * unit;
   ctx.fillText((libG.armed ? 'ARMED ' : '') + 'touch ' + d.touch.toFixed(2) + ' / ' + LIB_TOUCH.toFixed(2),
     d.at.x, d.at.y - 58 * unit);
   ctx.fillText(b ? 'box ' + Math.round(b.w) + '×' + Math.round(b.h)
@@ -1425,8 +1758,8 @@ function drawFlickDbg(){
   ctx.textAlign = 'center';
   ctx.font = '600 ' + (14 * unit).toFixed(0) + 'px ui-monospace, Menlo, monospace';
   ctx.fillStyle = '#FFFFFF';
-  ctx.shadowColor = 'rgba(105,242,255,1)';
-  ctx.shadowBlur = 18 * unit;
+  ctx.shadowColor = 'rgba(0,0,0,.85)';
+  ctx.shadowBlur = 6 * unit;
   ctx.fillText((d.armed ? 'L HELD  ' : '') + (d.l ? 'L  ' : '–  ') +
                'out ' + d.out.toFixed(2) + ' / ' + FLICK_OUT.toFixed(2) +
                '   out ' + d.grow.toFixed(2) + ' / ' + FLICK_GROW.toFixed(2),
@@ -1635,7 +1968,13 @@ const SIZE_PAD = 24;      // px of slack around the item for the second pinching
 // items, then the panel itself
 function hudTargets(){
   const out = [];
-  // Fitter's X and wardrobe button sit inside Fitter's column, so they are checked before
+  // today's weather sits inside the CLOCK block, so its own box is offered ahead of it
+  if (weather.data){
+    const r = boxOf(wthrEl);
+    out.push({ x: r.left + r.width / 2, y: r.top + r.height / 2,
+               rw: Math.max(12, r.width / 2), rh: Math.max(10, r.height / 2), item: wthrItem });
+  }
+  // Fitter's buttons sit inside Fitter's column, so they are checked before
   // everything else
   if (fitter.open && fitter.xb)
     out.push({ x: fitter.x + fitter.xb.dx * fitter.s, y: fitter.y + fitter.xb.dy * fitter.s,
@@ -1643,6 +1982,9 @@ function hudTargets(){
   if (fitter.open && fitter.wb)
     out.push({ x: fitter.x + fitter.wb.dx * fitter.s, y: fitter.y + fitter.wb.dy * fitter.s,
                rw: fitter.wb.rw * fitter.s, rh: fitter.wb.rh * fitter.s, item: fitWard });
+  if (fitter.open && fitter.wdb)
+    out.push({ x: fitter.x + fitter.wdb.dx * fitter.s, y: fitter.y + fitter.wdb.dy * fitter.s,
+               rw: fitter.wdb.rw * fitter.s, rh: fitter.wdb.rh * fitter.s, item: fitWand });
   // the library's X sits inside the library's own box, so it is checked before everything else
   if (lib.open && lib.xb)
     out.push({ x: lib.x + lib.xb.dx * lib.s, y: lib.y + lib.xb.dy * lib.s,
@@ -1896,39 +2238,48 @@ function drawHudGrab(now){
       if (inBox(it, p.a, SIZE_PAD) && inBox(it, p.b, SIZE_PAD)){ ready = true; break; }
     }
   }
-  const rad = Math.max(it.rw, it.rh) * it.s + 16;
+  const rad = Math.max(it.rw, it.rh) * it.s + 14;
   ctx.save();
-  ctx.strokeStyle = sizing ? '#FFFFFF' : ready ? 'rgba(160,255,190,.95)' : 'rgba(105,242,255,.95)';
-  ctx.lineWidth = sizing ? 3 : 2.2;
-  ctx.setLineDash([7, 8]);
-  ctx.lineDashOffset = -(now / 55) % 15;
-  ctx.beginPath();
-  ctx.arc(it.x, it.y, rad, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  // a small arc marks the size job, plus a line between the two hands being pulled apart
+  // a clean hairline ring round the grabbed element — the way the system marks a selection:
+  // solid, white, no dashes and no neon; system green once a second hand is on it
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(0,0,0,.24)';
+  ctx.beginPath(); ctx.arc(it.x, it.y, rad, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = sizing ? 'rgba(255,255,255,.95)' : ready ? 'rgba(48,209,88,.95)'
+                                                             : 'rgba(255,255,255,.5)';
+  ctx.beginPath(); ctx.arc(it.x, it.y, rad, 0, Math.PI * 2); ctx.stroke();
+  // a system-blue arc turns round the ring while the size job is live, and the two hands being
+  // pulled apart are joined by a hairline
   if (sizing){
-    ctx.strokeStyle = 'rgba(105,242,255,.9)';
-    ctx.beginPath();
-    ctx.arc(it.x, it.y, rad + 7, -0.5 + (now / 900) % 6.28, 0.9 + (now / 900) % 6.28);
-    ctx.stroke();
+    ctx.strokeStyle = '#0A84FF';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    const a0 = (now / 900) % 6.28;
+    ctx.beginPath(); ctx.arc(it.x, it.y, rad, a0, a0 + 1.0); ctx.stroke();
     const gh = state.hands.find(t => t.fresh && t.idx === g.idx);
     const sh = state.hands.find(t => t.fresh && t.idx === hud.size.idx);
     if (gh && sh){
       const a = pinchTips(gh), b = pinchTips(sh);
-      ctx.strokeStyle = 'rgba(105,242,255,.9)';
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([3, 7]);
+      ctx.strokeStyle = 'rgba(255,255,255,.4)';
+      ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-      ctx.setLineDash([]);
     }
   }
-  ctx.fillStyle = 'rgba(150,248,255,.85)';
-  ctx.font = '500 10px ui-rounded, -apple-system, system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
+  // the label rides above the ring on a soft capsule, like a system tooltip
   const sz = it.scalable === false ? '' : '  ×' + it.s.toFixed(2);
-  ctx.fillText(it.name + sz + (g.fist ? '  ·  FIST' : sizing ? '  ·  SIZE' : ready ? '  ·  SIZE READY' : ''), it.x, it.y - rad - 8);
+  const txt = it.name + sz +
+    (g.fist ? '  ·  FIST' : sizing ? '  ·  SIZE' : ready ? '  ·  SIZE READY' : '');
+  ctx.font = '600 10px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(txt).width + 16, h = 20;
+  const ly = it.y - rad - 10 - h / 2;
+  roundRectPath(it.x - w / 2, ly - h / 2, w, h, h / 2);
+  ctx.fillStyle = 'rgba(28,28,30,.6)';
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.92)';
+  ctx.fillText(txt, it.x, ly + 0.5);
   ctx.restore();
 }
 
@@ -2094,7 +2445,7 @@ function spreadNow(a, b, now){
 function setTracking(on, now){
   if (state.tracking === on) return;
   state.tracking = on;
-  trkDot.classList.toggle('on', on);          // the red dot in the top right
+  trkDot.classList.toggle('hide', on);        // the red dot shows while tracking is OFF
   flick.lockUntil = now + FLICK_LOCK_MS;      // no toggle straight back
   if (!on){
     hud.grab = null; hud.size = null; hud.holds.clear(); hud.pinches.clear();
@@ -2280,47 +2631,47 @@ function drawHand(track, now){
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // bones: a black pass first, then the neon over it, so the hand reads against a bright room
+  // bones: a dark pass first, then white over it, so the hand reads against a bright room
   ctx.beginPath();
   for (const [a,b] of HAND_CONNECTIONS){
     ctx.moveTo(pts[a].x, pts[a].y);
     ctx.lineTo(pts[b].x, pts[b].y);
   }
-  ctx.strokeStyle = 'rgba(0,0,0,.88)';
+  ctx.strokeStyle = 'rgba(0,0,0,.55)';
   ctx.shadowBlur = 0;
-  ctx.lineWidth = 10 * unit;
+  ctx.lineWidth = 8 * unit;
   ctx.stroke();
-  ctx.strokeStyle = '#69F2FF';
-  ctx.shadowColor = 'rgba(105,242,255,1)';
-  ctx.shadowBlur = 28 * unit;
-  ctx.lineWidth = 5 * unit;
+  ctx.strokeStyle = 'rgba(255,255,255,.92)';
+  ctx.shadowColor = 'rgba(0,0,0,.55)';
+  ctx.shadowBlur = 8 * unit;
+  ctx.lineWidth = 3.8 * unit;
   ctx.stroke();
 
-  // joints
-  ctx.fillStyle = 'rgba(190,255,255,.95)';
-  ctx.shadowBlur = 14 * unit;
+  // joints: plain white dots, no glow
+  ctx.fillStyle = 'rgba(255,255,255,.7)';
+  ctx.shadowBlur = 0;
   for (let i = 0; i < pts.length; i++){
     if (TIPS.includes(i)) continue;
     ctx.beginPath();
-    ctx.arc(pts[i].x, pts[i].y, 3.2 * unit, 0, Math.PI * 2);
+    ctx.arc(pts[i].x, pts[i].y, 3 * unit, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // fingertips: a finger that is up gets a brighter, wider halo
+  // fingertips: a finger that is up is a solid white dot with a faint ring, a folded one is dim
   for (let f = 0; f < TIPS.length; f++){
     const p = pts[TIPS[f]];
     const up = track.fingers?.[f];
-    ctx.shadowColor = 'rgba(105,242,255,1)';
-    ctx.shadowBlur = (up ? 34 : 16) * unit;
-    ctx.fillStyle = up ? '#FFFFFF' : 'rgba(200,250,255,.5)';
+    ctx.shadowColor = 'rgba(0,0,0,.55)';
+    ctx.shadowBlur = up ? 8 * unit : 4 * unit;
+    ctx.fillStyle = up ? '#FFFFFF' : 'rgba(255,255,255,.38)';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, (up ? 5.6 : 4) * unit, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, (up ? 5.2 : 3.8) * unit, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = up ? 'rgba(105,242,255,1)' : 'rgba(105,242,255,.4)';
-    ctx.lineWidth = (up ? 2.6 : 1.6) * unit;
-    ctx.shadowBlur = (up ? 24 : 9) * unit;
+    ctx.strokeStyle = up ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.22)';
+    ctx.lineWidth = 1.4 * unit;
+    ctx.shadowBlur = 0;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, (up ? 13 : 9) * unit, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, (up ? 11 : 8) * unit, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();
@@ -2340,10 +2691,10 @@ function drawDistLine(track, now){
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.lineCap = 'round';
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.shadowColor = 'rgba(105,242,255,1)';
-  ctx.shadowBlur = 22 * unit;
-  ctx.lineWidth = 3.2 * unit;
+  ctx.strokeStyle = 'rgba(255,255,255,.85)';
+  ctx.shadowColor = 'rgba(0,0,0,.5)';
+  ctx.shadowBlur = 6 * unit;
+  ctx.lineWidth = 2 * unit;
   ctx.setLineDash([8 * unit, 7 * unit]);
   ctx.beginPath();
   ctx.moveTo(a.x, a.y);
@@ -2361,62 +2712,73 @@ function drawDistLine(track, now){
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `400 ${Math.round(11 * unit)}px ui-rounded, -apple-system, system-ui, sans-serif`;
-  ctx.fillStyle = 'rgba(255,255,255,.9)';
-  ctx.shadowBlur = 18 * unit;
+  ctx.font = '600 ' + Math.round(11 * unit) + 'px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,.95)';
+  ctx.shadowBlur = 6 * unit;
   ctx.fillText(pct + '%', (a.x + b.x) / 2, (a.y + b.y) / 2 - 13 * unit);
   ctx.restore();
 }
 
 /* one-line confirmation that a toggle or a grab went through */
-// the CLICK ring: a small circle at the pinch point that grows a little and fades out
+/* a rounded-rect path: the capsule under the toast and the grab label */
+function roundRectPath(x, y, w, h, r){
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y,     x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x,     y + h, r);
+  ctx.arcTo(x,     y + h, x,     y,     r);
+  ctx.arcTo(x,     y,     x + w, y,     r);
+  ctx.closePath();
+}
+
+/* the CLICK ring: a soft ripple at the pinch point — a faint disc and a hairline ring that
+   ease out (v2.13: white, no neon, nothing glows) */
 function drawClicks(now){
   if (!fx.clicks.length) return;
   const unit = Math.max(1, Math.min(S.w, S.h) / 760);
   for (let i = fx.clicks.length - 1; i >= 0; i--){
     const c = fx.clicks[i];
-    const p = (now - c.t0) / 520;
+    const p = (now - c.t0) / 460;
     if (p >= 1){ fx.clicks.splice(i, 1); continue; }
+    const e = 1 - Math.pow(1 - p, 3);                    // ease-out, like a system ripple
+    const r = (8 + 14 * e) * unit;
     ctx.save();
-    ctx.globalAlpha = 1 - p;
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.shadowColor = 'rgba(105,242,255,.95)';
-    ctx.shadowBlur = 16 * unit;
-    ctx.lineWidth = 2 * unit;
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, (6 + 16 * p) * unit, 0, Math.PI * 2);
-    ctx.stroke();
-    if (p < 0.5){                                        // a small core dot at the start
-      ctx.globalAlpha = (1 - p * 2) * 0.9;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, 3.2 * unit, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.globalAlpha = (1 - p) * 0.14;                    // the disc: a whisper of white
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = (1 - p) * 0.85;
+    ctx.lineWidth = 3 * unit;                            // a dark pass first, so it reads on a
+    ctx.strokeStyle = 'rgba(0,0,0,.22)';                 // bright reflection
+    ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.5 * unit;
+    ctx.strokeStyle = 'rgba(255,255,255,.9)';
+    ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
 }
 
 function drawToast(now){
-  const dt = flash.lastNow ? Math.min(now - flash.lastNow, 120) : 16;
   flash.lastNow = now;
-  flash.pulse = Math.max(0, flash.pulse - dt / 500);
   if (now >= flash.until) return;
   const unit = Math.max(1, Math.min(S.w, S.h) / 760);
+  const fs = Math.round(13 * unit), padX = 16 * unit, h = 34 * unit;
+  const y = S.h - Math.max(96, S.h * 0.16);
   ctx.save();
   ctx.globalAlpha = Math.min(1, (flash.until - now) / 300);
+  ctx.font = '600 ' + fs + 'px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `500 ${Math.round(14 * unit)}px ui-rounded, -apple-system, system-ui, sans-serif`;
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 7 * unit;
-  ctx.strokeStyle = 'rgba(0,0,0,.92)';                       // black outline round the toast
-  ctx.shadowBlur = 0;
-  ctx.strokeText(flash.msg, S.w / 2, S.h - Math.max(120, S.h * 0.18));
+  const w = ctx.measureText(flash.msg).width + padX * 2;
+  // an iOS-style HUD pill: dark material, hairline edge, plain white type
+  roundRectPath(S.w / 2 - w / 2, y - h / 2, w, h, h / 2);
+  ctx.fillStyle = 'rgba(28,28,30,.72)';
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255,255,255,.14)';
+  ctx.stroke();
   ctx.fillStyle = '#FFFFFF';
-  ctx.shadowColor = 'rgba(105,242,255,.95)';
-  ctx.shadowBlur = 26 * unit;
-  ctx.fillText(flash.msg, S.w / 2, S.h - Math.max(120, S.h * 0.18));
+  ctx.fillText(flash.msg, S.w / 2, y + 0.5 * unit);
   ctx.restore();
 }
 
@@ -2464,6 +2826,7 @@ function tick(now){
     state.detectMs = performance.now() - t0;
   }
   trackFlick(now);                // both hands L then flicked outwards = hands off / on
+  followSchedBtn();               // the timetable card keeps up with its button
 
   // Fitter's pose model runs only while Fitter is on the stage
   if (fitter.open && pose && video.readyState >= 2 && video.currentTime !== lastPoseTime){
@@ -2474,6 +2837,163 @@ function tick(now){
 
   draw(now);
 }
+
+/* ---------- WEATHER: today's weather under the clock ---------- */
+/* WeatherAPI's forecast answers with three days; only today's is shown — its glyph, the current
+   temperature, then the day's high and low. A pinch on it opens the small card with the
+   feels-like numbers (current, and the day's highest and lowest, taken from its hourly forecast).
+   It asks for Barcelona's weather (q=barcelona). */
+const WEATHER_KEY = '6a5a07f7802c440cb3971451261612';   // WeatherAPI — now only the fallback
+const WEATHER_PLACE = 'barcelona';                  // v2.10: the mirror lives in Barcelona
+const WEATHER_REFRESH = 15 * 60 * 1000;              // ms between fetches
+
+/* v2.12 — PIRATE WEATHER FIRST. Apple's WeatherKit meant a paid developer account plus a signed
+   JWT and a proxy to hide the key, so the mirror asks Pirate Weather instead: the Dark Sky–shaped
+   forecast behind pirate-weather.apiable.io, whose subscription key travels in the URL. That
+   portal's own API reference points at api.pirateweather.net as the data host (the apiable.io
+   host only serves the signup portal, and answers the forecast path with a 401), so that is the
+   host used here. One request answers the line and the card: currently for the now numbers,
+   daily[0] for today's high/low and today's feels-like high/low. WeatherAPI stays as the fallback. */
+const PW_KEY = 'LVgok8kB3Q6MEErYQ9VkbC34mO2AYhqw';
+const PW_LAT = 41.3874, PW_LON = 2.1686;             // the mirror lives in Barcelona
+const PW_URL = 'https://api.pirateweather.net/forecast/' + PW_KEY + '/' + PW_LAT + ',' + PW_LON +
+               '?units=si&exclude=minutely,hourly,alerts';
+const PW_ICON = {
+  'clear-day':'sun', 'clear-night':'moon',
+  'partly-cloudy-day':'part', 'partly-cloudy-night':'part',
+  cloudy:'cloud', wind:'cloud', fog:'fog',
+  rain:'rain', 'possible-rain-day':'rain', 'possible-rain-night':'rain',
+  snow:'snow', sleet:'sleet', hail:'sleet',
+  thunderstorm:'storm', tornado:'storm',
+};
+
+/* Pirate Weather names its icons, WeatherAPI numbers its conditions; both end up as one glyph key */
+const pwKey = icon => PW_ICON[icon] || 'unknown';
+
+const WEATHER_ICON = [
+  [[1000], 'sun'], [[1003], 'part'], [[1006,1009], 'cloud'],
+  [[1030,1135,1147], 'fog'], [[1087,1273,1276,1279,1282], 'storm'],
+  [[1066,1114,1117,1210,1213,1216,1219,1222,1225,1255,1258], 'snow'],
+  [[1069,1204,1207,1249,1252,1237,1261,1264], 'sleet'],
+  [[1063,1150,1153,1168,1171,1180,1183,1186,1189,1192,1195,1198,1201,1240,1243,1246], 'rain'],
+];
+function weatherKey(code, isDay){
+  for (const [codes, k] of WEATHER_ICON) if (codes.includes(code))
+    return k === 'sun' && !isDay ? 'moon' : k;
+  return 'unknown';
+}
+
+/* v2.11 — the glyphs are drawn, not emoji: the same filled-icon language as the iPhone's
+   Weather app (yellow sun, pale cloud, cyan rain, yellow bolt) so the line reads as type
+   rather than as a sticker */
+const WS = inner => '<svg viewBox="0 0 24 24" aria-hidden="true">' + inner + '</svg>';
+const CLOUD_TOP  = 'M6.9 16.9h10a3.5 3.5 0 0 0 .47-6.96 5.2 5.2 0 0 0-9.98-1.04A4.1 4.1 0 0 0 6.9 16.9Z';
+const CLOUD_FOG  = 'M7.7 13.9h8.6a3 3 0 0 0 .4-5.97 4.5 4.5 0 0 0-8.65-.9A3.5 3.5 0 0 0 7.7 13.9Z';
+const RAYS = '<g stroke="#FFD60A" stroke-width="1.7" stroke-linecap="round">' +
+             '<path d="M12 3.3v1.9M12 18.8v1.9M3.3 12h1.9M18.8 12h1.9"/>' +
+             '<path d="M5.9 5.9l1.35 1.35M16.75 16.75l1.35 1.35M18.1 5.9l-1.35 1.35M7.25 16.75L5.9 18.1"/></g>';
+const DROPS = '<g stroke="#64D2FF" stroke-width="1.7" stroke-linecap="round">' +
+              '<path d="M9.2 18.6l-.95 2.6M12.6 18.6l-.95 2.6M16 18.6l-.95 2.6"/></g>';
+const FLAKES = '<g fill="#CFE3FF"><circle cx="9.2" cy="20.2" r="1.15"/>' +
+               '<circle cx="12.6" cy="20.2" r="1.15"/><circle cx="16" cy="20.2" r="1.15"/></g>';
+const WEATHER_SVG = {
+  sun:  WS(RAYS + '<circle cx="12" cy="12" r="4.1" fill="#FFD60A"/>'),
+  moon: WS('<path d="M15.6 3.1a8.8 8.8 0 1 0 5.2 15.9A9.7 9.7 0 0 1 15.6 3.1Z" fill="#E9E9F2"/>'),
+  part: WS('<circle cx="8.5" cy="7.7" r="3.1" fill="#FFD60A"/>' +
+           '<g stroke="#FFD60A" stroke-width="1.5" stroke-linecap="round">' +
+           '<path d="M8.5 2.5v1.6M3.1 7.7h1.6M4.6 3.8l1.1 1.1M12.4 3.8l-1.1 1.1"/></g>' +
+           '<path d="M10 19.2h7.7a3.1 3.1 0 0 0 .42-6.17 4.7 4.7 0 0 0-9.02-.93A3.6 3.6 0 0 0 10 19.2Z" fill="#E9E9EF"/>'),
+  cloud: WS('<path d="M6.6 17.6h10.4a3.8 3.8 0 0 0 .5-7.57 5.7 5.7 0 0 0-10.92-1.13A4.5 4.5 0 0 0 6.6 17.6Z" fill="#E9E9EF"/>'),
+  fog:   WS('<path d="' + CLOUD_FOG + '" fill="#D8D8DF"/>' +
+            '<g stroke="#AEAEB2" stroke-width="1.6" stroke-linecap="round">' +
+            '<path d="M7.6 17.4h8.8M9.8 20.4h4.4"/></g>'),
+  rain:  WS('<path d="' + CLOUD_TOP + '" fill="#E9E9EF"/>' + DROPS),
+  snow:  WS('<path d="' + CLOUD_TOP + '" fill="#E9E9EF"/>' + FLAKES),
+  sleet: WS('<path d="' + CLOUD_TOP + '" fill="#E9E9EF"/>' +
+            '<g stroke="#64D2FF" stroke-width="1.7" stroke-linecap="round"><path d="M9.4 18.8l-.9 2.4"/></g>' +
+            '<g fill="#CFE3FF"><circle cx="12.8" cy="20.6" r="1.15"/><circle cx="16.2" cy="20.6" r="1.15"/></g>'),
+  storm: WS('<path d="' + CLOUD_TOP + '" fill="#C9C9D0"/>' +
+            '<path d="M13.4 16.4l-3.5 4.4h2.5l-1 3.4 3.9-4.8h-2.5l.6-3z" fill="#FFD60A"/>'),
+  unknown: WS('<circle cx="12" cy="12" r="7.6" fill="none" stroke="#8E8E93" stroke-width="1.6"/>'),
+};
+const wdeg = v => (typeof v === 'number' && isFinite(v)) ? Math.round(v) + '°' : '–';
+const weather = { data: null };
+const wthrItem = { name: 'WEATHER', draggable: false, press(){ toggleWeatherPop(); } };
+
+async function loadWeather(){
+  // Pirate Weather first — one request, everything the line and the card need
+  try{
+    const r = await fetch(PW_URL, { cache:'no-store' });
+    if (!r.ok) throw new Error('pirate weather ' + r.status);
+    const j = await r.json();
+    if (j && j.currently) return paintPirateWeather(j);
+    throw new Error('pirate weather: no currently in the answer');
+  }catch(err){ console.warn('Pirate Weather failed — trying WeatherAPI', err); }
+  const base = 'https://api.weatherapi.com/v1/forecast.json?key=' + WEATHER_KEY +
+               '&days=3&aqi=no&alerts=no&q=';
+  let j = null;
+  for (const q of [WEATHER_PLACE, 'Barcelona']){
+    try{
+      const r = await fetch(base + encodeURIComponent(q), { cache:'no-store' });
+      if (!r.ok) throw new Error('weather ' + r.status);
+      const got = await r.json();
+      if (got && got.current && got.forecast && got.forecast.forecastday?.length){ j = got; break; }
+    }catch(err){ console.warn('weather fetch failed (' + q + ')', err); }
+  }
+  if (j) paintWeather(j);
+}
+
+/* one painter for both providers: they only have to agree on weather.data */
+function paintWeatherUI(){
+  const d = weather.data;
+  wthrEl.querySelector('.wi').innerHTML = WEATHER_SVG[d.glyph] || WEATHER_SVG.unknown;
+  wthrEl.querySelector('.wt').textContent = wdeg(d.temp);
+  wthrEl.querySelector('.whl').textContent = 'H ' + wdeg(d.hi) + '  L ' + wdeg(d.lo);
+  document.getElementById('wfn').textContent = wdeg(d.feel);
+  document.getElementById('wfh').textContent = wdeg(d.fHi);
+  document.getElementById('wfl').textContent = wdeg(d.fLo);
+  wthrEl.classList.add('on');
+}
+
+/* Pirate Weather: currently for the now numbers, daily.data[0] for today's high and low and
+   for today's feels-like high and low (the card's two numbers, straight from the day) */
+function paintPirateWeather(j){
+  const cur = j.currently || {};
+  const day = (j.daily?.data || [])[0] || {};
+  const num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
+  weather.data = {
+    temp: num(cur.temperature), feel: num(cur.apparentTemperature),
+    hi: num(day.temperatureHigh), lo: num(day.temperatureLow),
+    fHi: num(day.apparentTemperatureHigh), fLo: num(day.apparentTemperatureLow),
+    glyph: pwKey(cur.icon),
+  };
+  paintWeatherUI();
+}
+
+function paintWeather(j){
+  const cur = j.current, day = j.forecast.forecastday[0] || {};
+  const d = day.day || {};
+  const feels = (day.hour || []).map(h => h.feelslike_c).filter(v => typeof v === 'number');
+  weather.data = {
+    temp: cur.temp_c, feel: cur.feelslike_c,
+    hi: d.maxtemp_c, lo: d.mintemp_c,
+    fHi: feels.length ? Math.max(...feels) : null,
+    fLo: feels.length ? Math.min(...feels) : null,
+    glyph: weatherKey(cur.condition?.code, cur.is_day),
+  };
+  paintWeatherUI();
+}
+
+function toggleWeatherPop(){
+  if (!weather.data) return;
+  const el = document.getElementById('wpop');
+  const open = !el.classList.contains('open');
+  el.classList.toggle('open', open);
+  if (open) actionFlash('FEELS LIKE');
+}
+
+loadWeather();
+setInterval(loadWeather, WEATHER_REFRESH);
 
 /* ---------- clock ---------- */
 function tickClock(){
@@ -2498,7 +3018,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 resize();              // the stage is turned and sized first, so the measurements are true
 measureHud();
 clampHud();
-trkDot.classList.toggle('on', state.tracking);   // tracking starts on, so the dot starts on
+trkDot.classList.toggle('hide', state.tracking); // tracking starts on, so the dot starts hidden
 requestAnimationFrame(tick);
 
 (async () => {
