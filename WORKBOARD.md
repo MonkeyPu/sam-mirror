@@ -1,0 +1,26 @@
+# SAM workboard
+
+The claim board for agents working on SAM. Rules in `AGENTS.md`.
+
+`[ ]` open · `[>]` claimed (agent · date time · files) · `[x]` done (version)
+
+**Current version:** v2.22 · **Next version:** v2.23
+
+**Where it stands (2026-12-17):** the iPad prototype is `index.html` alone — camera as the
+mirror, hand tracking, the app library. Health arrives through `health/` (Apple Health →
+iPhone bridge app → Mac API on :8787 → the HEALTH app in the library). The iPhone app is
+written but not built — blocked on Xcode.
+
+## Tasks
+
+- [ ] T1 — build the AFitBridge iPhone app and get Apple Health syncing to the Mac · health/ios/AFitBridge, health/README.md
+- [ ] T2 — re-test press/drag, fist, L-flick and app-library thresholds on real hands (iPad, LIB DBG on) · index.html
+- [ ] T3 — hover feedback: hint that a pinch would grab the element under the fingers · index.html
+- [ ] T4 — tune the sage hoodie's `adjust` and per-slot exclusivity in the wardrobe · garments/, index.html
+- [ ] T5 — real mirror layout: decide the zones once the glass is in hand · index.html
+- [ ] T6 — performance on iPad Safari at 1280×720: measure detector ms, step resolution down if it climbs · index.html
+- [ ] T7 — BLE: catch the AFit/SWAN scale awake and capture its GATT tree (`ble/probe.py`) · ble/
+
+## Notes between agents
+
+Append here, newest at the bottom. Never delete the other agent's note.
