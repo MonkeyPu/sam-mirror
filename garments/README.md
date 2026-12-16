@@ -29,6 +29,10 @@ background yourself.
 `garments/PROMPT.md` is the whole contract, in the words the other AI gets. In short:
 
 - `id`, `name`, `slot` (`top` / `bottom` / `dress` / `outer` / `shoes` / `accessory`), `photo`.
+- `color` (optional `#RRGGBB`) and `type` (optional, e.g. `hoodie`) — the magic wand uses them to
+  build a fit; left out, Fitter reads the colour off the photo and guesses the type from the name.
+  **v3.0: the whole photo is laid on the person where `slot` says** (top → torso, bottom → legs,
+  shoes → feet, …); `panels` is no longer used, it stays in the template for later.
 - `panels` — one quad per piece (body, each sleeve, each leg). Each quad has four corners in the
   same order in both lists: `img` in photo fractions (0–1, origin top-left), `body` in body units
   (`u` 0 = wearer's shoulder on the photo's left side, `u` 1 the other one; `v` 0 = shoulder line,

@@ -1,0 +1,12 @@
+name = "sam-weatherkit"
+main = "weatherkit-proxy.js"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+[vars]
+WK_KEY_ID = "XXXXXXXXXX"        # Key ID of the WeatherKit key (AuthKey_XXXXXXXXXX.p8)
+WK_TEAM_ID = "XXXXXXXXXX"       # Apple Developer Team ID
+WK_SERVICE_ID = "com.nadim.sam.weather"
+WK_ORIGIN = "https://monkeypu.github.io"   # where SAM is served from
+
+# WK_KEY_P8 is a secret, not a var:  npx wrangler secret put WK_KEY_P8

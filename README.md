@@ -22,10 +22,26 @@ be drawn on real glass (only lit pixels show through a one-way mirror).
 - **Touch** — tap anywhere and a bright ripple runs out from the touch point; a bottom bar
   of large targets toggles Skeleton / Glass / Clock / Stats and fades away after 6 s of no
   input.
-- **Fitter** — the first app in the app library: reads the body with MediaPipe's pose model,
-  draws the 33-point skeleton on the person, and puts clothes from `garments/` on them — a
-  photo of a garment plus the template a vision AI fills in from it. See `garments/README.md`.
-- **Clock** — thin bright type, top left, the thing a mirror is actually for.
+- **Fitter** — the first app in the app library: reads the **body** with MediaPipe's pose model
+  (no face points), draws the body skeleton on the person, and puts clothes from `garments/` on
+  them: each photo is laid whole on the body where its `slot` says, and the magic wand (✨) picks
+  the best-looking outfit from the wardrobe by colour and type. Multiple layers: the outer one
+  on the person, the inner ones shown smaller to the side. See `garments/README.md`.
+- **Clock and weather** — the clock and date top left, the thing a mirror is actually for.
+  Under the date: today's weather (glyph, temperature, high/low); a pinch on it
+  opens the feels-like card. The data is **Pirate Weather** (the Dark Sky–shaped forecast from
+  the pirate-weather.apiable.io service, fetched from `api.pirateweather.net` with the
+  subscription key in the URL), with WeatherAPI kept as the fallback.
+
+## Weather: Pirate Weather
+
+No proxy and no signed token: `PW_URL` in `index.html` is
+`https://api.pirateweather.net/forecast/<key>/41.3874,2.1686?units=si&exclude=minutely,hourly,alerts`
+— Barcelona's coordinates. That host is the one the pirate-weather.apiable.io API reference
+names as the data server; the apiable.io host itself only serves the signup portal and answers
+the forecast path with 401. Change `PW_KEY` if the key is rotated. Every other host stays as it
+was, so WeatherAPI is still the fallback when Pirate Weather does not answer. The old WeatherKit
+proxy in `worker/` is no longer used (WeatherKit needed a paid Apple developer account).
 
 Everything is drawn in `#69F2FF` / white on pure black on purpose: that is the palette the
 real mirror needs.
@@ -54,7 +70,8 @@ On the iPad also check Settings → Safari → Camera is allowed.
 ## Layout
 
 ```
-index.html   the app — HTML, CSS, JS in one file
+index.html                the app — HTML, CSS, JS in one file
+worker/                   old WeatherKit proxy (Cloudflare Worker) — no longer used by the page
 ```
 
 ## Notes
