@@ -422,6 +422,7 @@
   #libapps .app{background:rgba(118,118,128,.2);border:.5px solid rgba(255,255,255,.14);
     color:#fff;box-shadow:inset 0 .5px 0 rgba(255,255,255,.1)}
   #libapps .app svg{filter:none;color:var(--lime)}
+  #libapps #app-health svg{color:#FF375F}      /* the Health app's own red-pink heart */
   #libapps .an{font-size:10px;font-weight:600;letter-spacing:-.01em;color:var(--label2);text-shadow:none}
 
   /* Fitter's own column and wardrobe */
@@ -471,71 +472,66 @@
   #cam{z-index:0}
   #clock{z-index:1}
   #hud{z-index:2}
-  /* v2.18 — the health card: what Apple Health says, read from the SAM health API
-     (health/server.py on 127.0.0.1:8787). A passive readout — no pinch target, no drag, and
-     no collision with the elements: it hangs under the mark on the right, and only appears
-     once there is at least one real measurement in the store. */
-  #health{
-    position:absolute;right:22px;top:calc(env(safe-area-inset-top) + 58px);
-    width:clamp(196px,calc(var(--sw) * .2),256px);display:none;
-    padding:14px 16px 13px;border-radius:26px;
-    background:rgba(0,0,0,.84);border:1.5px solid rgba(105,242,255,.85);
-    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 24px rgba(105,242,255,.28),inset 0 0 22px rgba(105,242,255,.06);
-    -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
-    color:var(--ink);text-shadow:var(--ol);
-    font-size:clamp(10px,calc(var(--sw) * .0125),13px);letter-spacing:.14em;
-    text-transform:uppercase;line-height:1.3;transition:opacity .3s;
-  }
-  #health.on{display:block}
-  #health.stale{opacity:.5}          /* the API stopped answering — the numbers are the last ones */
-  #health .hht{display:flex;justify-content:space-between;font-size:.78em;letter-spacing:.3em;opacity:.85}
-  #health .hht .dot{letter-spacing:0;opacity:.9}
-  #health.stale .hht .dot{opacity:.35}
-  #health .hw{display:flex;align-items:baseline;gap:7px;margin:8px 0 2px;
-    font-size:2.4em;font-weight:300;letter-spacing:0;text-transform:none;
-    font-variant-numeric:tabular-nums;text-shadow:var(--ol),0 0 18px rgba(105,242,255,.6)}
-  #health .hw small{font-size:.34em;font-weight:500;letter-spacing:.2em;opacity:.9;text-transform:uppercase}
-  #health .hd{font-size:.78em;letter-spacing:.16em;opacity:.8}
-  #health .hrow{display:flex;justify-content:space-between;gap:12px;padding:3px 0;
-    font-size:.86em;letter-spacing:.12em}
-  #health .hrow b{font-weight:600;letter-spacing:.02em;font-variant-numeric:tabular-nums}
-  #health .hsep{margin:9px 0 6px;border-top:1px solid rgba(105,242,255,.35)}
-  #health .hh{font-size:.76em;letter-spacing:.3em;opacity:.8;margin-bottom:5px}
-  #health .hl div{display:flex;justify-content:space-between;font-size:.8em;letter-spacing:.1em;padding:2px 0;opacity:.9}
-  #health .hf{margin-top:9px;font-size:.72em;letter-spacing:.13em;opacity:.7;text-transform:none}
-  /* v2.19 — the HEALTH app in the library: a card in the middle of the stage, the four body
-     numbers one row each, and a close circle inside its top-right corner */
+  /* v2.19 — the HEALTH app in the library (v2.20: the health card is gone, everything it
+     showed now lives here).
+     v2.21 — dressed by Apple's Health app: a frosted dark card, the Health icon and title,
+     the latest weight as the hero number, then grouped inset lists with tinted metric
+     glyphs. No neon, no hard outline — system colours, hairlines and soft shadows only. */
   #happ{
-    position:absolute;display:none;padding:18px 18px 14px;border-radius:26px;
-    width:clamp(230px,calc(var(--sw) * .58),380px);
-    background:rgba(0,0,0,.86);border:1.5px solid rgba(105,242,255,.85);
-    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 30px rgba(105,242,255,.28),inset 0 0 24px rgba(105,242,255,.06);
-    -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
-    color:var(--ink);text-shadow:var(--ol);
-    font-size:clamp(11px,calc(var(--sw) * .0155),16px);line-height:1.3;
+    position:absolute;display:none;padding:18px 18px 15px;border-radius:30px;
+    width:clamp(250px,calc(var(--sw) * .60),400px);
+    background:rgba(28,28,30,.72);border:.5px solid var(--hair);
+    box-shadow:0 26px 70px rgba(0,0,0,.6),inset 0 .5px 0 rgba(255,255,255,.08);
+    -webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);
+    color:var(--label);text-shadow:none;letter-spacing:-.01em;
+    font-size:clamp(12px,calc(var(--sw) * .0155),16px);line-height:1.25;
   }
-  #happ.open{display:block}
-  #happ .ha-h{font-size:.78em;letter-spacing:.3em;opacity:.85;text-transform:uppercase;
-    padding-right:54px;margin-bottom:6px}
-  #happ .ha-row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;
-    padding:8px 0;border-top:1px solid rgba(105,242,255,.22)}
+  #happ.open{display:block;animation:libIn .22s var(--ease)}
+  #happ .ha-top{display:flex;align-items:center;gap:11px;padding-right:54px;margin-bottom:14px}
+  #happ .ha-ic{width:38px;height:38px;flex:none;border-radius:10px;background:#fff;
+    display:grid;place-items:center;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+  #happ .ha-ic svg{width:24px;height:24px;display:block}
+  #happ .ha-t{font-size:1.24em;font-weight:700;letter-spacing:-.022em;line-height:1.15}
+  #happ .ha-s{font-size:.76em;font-weight:500;color:var(--label2);margin-top:2px}
+  #happ .ha-hero{padding:0 2px 14px}
+  #happ .ha-hk{font-size:.76em;font-weight:600;color:var(--label2)}
+  #happ .ha-hv{font-size:2.7em;font-weight:700;letter-spacing:-.038em;line-height:1.04;
+    font-variant-numeric:tabular-nums;margin-top:1px;color:#fff}
+  #happ .ha-hv small{font-size:.4em;font-weight:600;letter-spacing:-.01em;color:var(--label2);
+    margin-left:6px}
+  #happ .ha-hv.na{color:var(--label3)}
+  #happ .ha-hs{font-size:.78em;font-weight:500;color:var(--label2);margin-top:4px}
+  #happ .ha-sec{font-size:.72em;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
+    color:var(--label2);margin:0 2px 7px}
+  #happ .ha-list{background:rgba(255,255,255,.055);border-radius:20px;overflow:hidden;
+    margin-bottom:14px}
+  #happ .ha-list:last-child{margin-bottom:0}
+  #happ .ha-row{display:flex;justify-content:space-between;align-items:center;gap:14px;
+    padding:10px 14px;border-top:.5px solid var(--hair)}
   #happ .ha-row:first-child{border-top:none}
-  #happ .ha-k{font-size:.78em;letter-spacing:.2em;opacity:.85;text-transform:uppercase}
-  #happ .ha-v{font-size:1.5em;font-weight:600;letter-spacing:.02em;text-transform:none;
-    font-variant-numeric:tabular-nums;text-shadow:var(--ol),0 0 14px rgba(105,242,255,.55)}
-  #happ .ha-v small{font-size:.45em;font-weight:500;letter-spacing:.18em;opacity:.85;
-    margin-left:5px;text-transform:uppercase}
-  #happ .ha-f{margin-top:10px;padding-top:9px;border-top:1px solid rgba(105,242,255,.35);
-    font-size:.7em;letter-spacing:.12em;opacity:.7;line-height:1.5}
+  #happ .ha-k{display:flex;align-items:center;gap:9px;font-size:.94em;font-weight:500;
+    color:var(--label)}
+  #happ .ha-i{width:1.85em;height:1.85em;flex:none;border-radius:.58em;display:grid;place-items:center;
+    background:var(--cb);color:var(--c)}
+  #happ .ha-i svg{width:1.15em;height:1.15em;display:block}
+  #happ .ha-v{font-size:1.06em;font-weight:600;font-variant-numeric:tabular-nums;
+    letter-spacing:-.015em;color:var(--label)}
+  #happ .ha-v small{font-size:.76em;font-weight:500;color:var(--label2);margin-left:3px}
+  #happ .ha-v.na{color:var(--label3)}
+  #happ .ha-w .ha-k{font-weight:400;color:var(--label2);font-size:.88em}
+  #happ .ha-f{margin-top:12px;padding:0 2px;font-size:.7em;font-weight:500;color:var(--label3);
+    line-height:1.45}
+  #happ .ha-empty{padding:4px 2px 8px;font-size:.9em;font-weight:500;color:var(--label2);
+    line-height:1.45}
   #happx{
-    position:absolute;right:12px;top:12px;width:44px;height:44px;border-radius:50%;
-    display:grid;place-items:center;
-    border:1.5px solid rgba(105,242,255,.9);background:rgba(0,0,0,.78);
-    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 16px rgba(105,242,255,.35);
-    color:var(--ink);filter:drop-shadow(0 0 8px rgba(105,242,255,.65));
+    position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:50%;
+    display:grid;place-items:center;color:#fff;filter:none;
+    background:rgba(118,118,128,.32);border:.5px solid rgba(255,255,255,.18);
+    box-shadow:0 2px 12px rgba(0,0,0,.3),inset 0 .5px 0 rgba(255,255,255,.14);
+    -webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);
   }
-  #happx svg{width:18px;height:18px;display:block}
-  #mark,#trkdot,#gear,#schedbtn,#sched,#lib,#fitter,#ward,#health,#happ{z-index:3}
+  #happx svg{width:18px;height:18px;display:block;opacity:.96}
+  #mark,#trkdot,#gear,#schedbtn,#sched,#lib,#fitter,#ward,#happ{z-index:3}
   #panel{z-index:4}
   #boot{z-index:9}
 </style>
@@ -556,7 +552,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v2.19</span></div>
+  <div id="mark">SAM<span id="ver">v2.21</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -633,13 +629,25 @@
         <path d="M6 6l12 12M18 6L6 18"/>
       </svg>
     </div>
-    <div class="ha-h">APPLE HEALTH</div>
+    <div class="ha-top">
+      <div class="ha-ic">
+        <svg viewBox="0 0 24 24">
+          <defs><linearGradient id="haG" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#FF6A82"/><stop offset="1" stop-color="#FF2D55"/>
+          </linearGradient></defs>
+          <path fill="url(#haG)" d="M12 20.7C9.7 19 3.6 14.6 3.6 9.6A4.7 4.7 0 0 1 12 6.7a4.7 4.7 0 0 1 8.4 2.9c0 5-6.1 9.4-8.4 11.1Z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="ha-t">Health</div>
+        <div class="ha-s">Summary</div>
+      </div>
+    </div>
     <div id="happrows"></div>
     <div class="ha-f" id="happfoot"></div>
   </div>
   <div id="panel"><div class="ph">SETTINGS</div></div>
   <div id="stats"></div>
-  <div id="health"></div>
 
   <div id="boot">
     <div class="logo">SAM</div>
@@ -3245,69 +3253,31 @@ updateCountdown();
 setInterval(updateCountdown, 1000);              // the ring empties minute by minute
 setInterval(() => { if (sched.open) renderSched(); }, 20000);   // the timetable keeps up
 
-/* ---------- health: Apple Health → Mac → this card ----------
+/* ---------- health: Apple Health → Mac → the HEALTH app ----------
    The measurements come from health/server.py (127.0.0.1:8787), which takes them from the
    iPhone companion (health/ios) or from an Apple Health export backfill. Nothing is
-   invented here: a type with no record is left out, a missing weight shows a dash, and the
-   whole card stays hidden until the store holds at least one real measurement. */
+   invented here: a type with no measurement shows a dash. */
 const HEALTH_API = 'http://127.0.0.1:8787';
-const healthEl = document.getElementById('health');
-const H_UNIT = { bodyFatPercentage:'%', leanBodyMass:'kg', bodyMassIndex:'' };
-const H_NAME = { bodyFatPercentage:'BODY FAT', leanBodyMass:'LEAN MASS', bodyMassIndex:'BMI' };
-let healthSeen = false;
 
 const one = v => (Math.round(v * 10) / 10).toFixed(1);
 function hWhen(iso){
   const d = new Date(iso);
   if (isNaN(d)) return '';
   const now = new Date(), yest = new Date(Date.now() - 864e5);
-  if (d.toDateString() === now.toDateString())
-    return 'TODAY ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
-  if (d.toDateString() === yest.toDateString()) return 'YESTERDAY';
-  return d.toLocaleDateString(undefined, { day:'numeric', month:'short' }).toUpperCase();
+  const hm = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  if (d.toDateString() === now.toDateString())  return 'Today, ' + hm;
+  if (d.toDateString() === yest.toDateString()) return 'Yesterday, ' + hm;
+  return d.toLocaleDateString(undefined, { day:'numeric', month:'short' }) + ', ' + hm;
 }
-function renderHealth(s){
-  const L = (s && s.latest) || {};
-  const rows = ['bodyFatPercentage','leanBodyMass','bodyMassIndex'].filter(k => L[k])
-    .map(k => '<div class="hrow"><span>' + H_NAME[k] + '</span><b>' + one(L[k].value) + H_UNIT[k] + '</b></div>')
-    .join('');
-  const hist = ((s.recent) || []).filter(r => r.type === 'bodyMass').slice(0, 4)
-    .map(r => '<div><span>' + hWhen(r.start) + '</span><span>' + one(r.value) + ' kg</span></div>').join('');
-  if (!L.bodyMass && !rows){ healthEl.classList.remove('on'); return; }
-  const w = L.bodyMass;
-  const synced = s.lastSync && s.lastSync.at ? new Date(s.lastSync.at) : null;
-  let foot = '';
-  if (w) foot = w.source + ' · ' + hWhen(w.start);
-  if (synced) foot += (foot ? ' · ' : '') + 'synced ' + hWhen(synced.toISOString());
-  healthEl.innerHTML =
-    '<div class="hht"><span>APPLE HEALTH</span><span class="dot">●</span></div>' +
-    '<div class="hw">' + (w ? one(w.value) + '<small>kg</small>' : '—') + '</div>' +
-    (w ? '<div class="hd">' + hWhen(w.start) + '</div>' : '') +
-    (rows ? '<div class="hsep"></div>' + rows : '') +
-    (hist ? '<div class="hsep"></div><div class="hh">WEIGH-INS</div><div class="hl">' + hist + '</div>' : '') +
-    (foot ? '<div class="hf">' + foot + '</div>' : '');
-  healthEl.classList.add('on');
-  healthEl.classList.remove('stale');
-  healthSeen = true;
-}
-async function pullHealth(){
-  try{
-    const r = await fetch(HEALTH_API + '/health/summary?history=12', { cache:'no-store' });
-    if (!r.ok) throw new Error('http ' + r.status);
-    renderHealth(await r.json());
-  }catch(err){
-    if (healthSeen) healthEl.classList.add('stale');   // keep the last numbers, mark them old
-  }
-}
-pullHealth();
-setInterval(pullHealth, 30000);
 
-/* ---------- v2.19: the HEALTH app in the library ----------
-   Opened from the app-library tile. It shows weight, height, body fat rate and muscle rate, and
-   re-reads the Mac health API from scratch every time it opens — cache:'no-store', so a card
+/* ---------- v2.19: the HEALTH app in the library (v2.20: holds everything the old health
+   card showed)
+   Opened from the app-library tile. It shows weight, height, body fat, lean mass and BMI,
+   the last four weigh-ins, and where they came from. It re-reads the Mac health API from
+   scratch every time it opens — cache:'no-store', so a card
    opened again a second later cannot show a stale answer — plus every 15 s while it stays open.
-   Nothing here is invented: a type with no measurement shows a dash, the muscle rate needs both
-   lean mass and weight (lean mass ÷ weight), and an API that is down says so in the card. */
+   Nothing here is invented: a type with no measurement shows a dash, and an API that is down
+   says so in the card. */
 const happEl     = document.getElementById('happ');
 const happXEl    = document.getElementById('happx');
 const happRowsEl = document.getElementById('happrows');
@@ -3335,8 +3305,29 @@ function closeHealthApp(){
   actionFlash('HEALTH OFF');
 }
 
-function happRow(k, v, unit){
-  return '<div class="ha-row"><span class="ha-k">' + k + '</span><span class="ha-v">' +
+// v2.21 — the card is drawn the way the Health app draws a category: a tinted glyph tile per
+// metric (system colours, dark appearance), the label in SF beside it, the number on the right
+const HA_TINT = {
+  height: ['#0A84FF','rgba(10,132,255,.22)'],
+  fat:    ['#FF9F0A','rgba(255,159,10,.22)'],
+  lean:   ['#30D158','rgba(48,209,88,.22)'],
+  bmi:    ['#BF5AF2','rgba(191,90,242,.22)'],
+};
+const HA_SVG = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" ' +
+                    'stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+const HA_ICON = {
+  height: HA_SVG('<path d="M3.5 8.5h17v7h-17z"/><path d="M7.5 8.5v3M11.5 8.5v4M15.5 8.5v3M19 8.5v3"/>'),
+  fat:    HA_SVG('<circle cx="8.2" cy="8.2" r="2.4"/><circle cx="15.8" cy="15.8" r="2.4"/><path d="M18 6 6 18"/>'),
+  lean:   HA_SVG('<path d="M7.5 8.5v7M16.5 8.5v7M4.5 10.5v3M19.5 10.5v3M7.5 12h9"/>'),
+  bmi:    HA_SVG('<circle cx="12" cy="6.4" r="2.6"/><path d="M7.8 20v-2.4a4.2 4.2 0 0 1 8.4 0V20"/>'),
+};
+const HA_METRICS = [['height','Height','cm'], ['fat','Body Fat','%'],
+                    ['lean','Lean Mass','kg'], ['bmi','BMI','']];
+
+function happRow(key, label, v, unit){
+  return '<div class="ha-row"><span class="ha-k"><span class="ha-i" style="--c:' +
+         HA_TINT[key][0] + ';--cb:' + HA_TINT[key][1] + '">' + HA_ICON[key] + '</span>' + label +
+         '</span><span class="ha-v' + (v == null ? ' na' : '') + '">' +
          (v == null ? '—' : v + (unit ? '<small>' + unit + '</small>' : '')) + '</span></div>';
 }
 
@@ -3360,32 +3351,48 @@ function placeHapp(){
 // s = the summary from the API, or null with a note (waiting, or the API did not answer)
 function paintHealthApp(s, note){
   if (!s){
-    happRowsEl.innerHTML = '';
-    happFootEl.textContent = note || '';
+    happRowsEl.innerHTML = '<div class="ha-empty">' + (note || '') + '</div>';
+    happFootEl.textContent = '';
     placeHapp();
     return;
   }
   const L  = s.latest || {};
   const w  = L.bodyMass || null, ht = L.height || null;
   const bf = L.bodyFatPercentage || null, ln = L.leanBodyMass || null;
-  const muscle = (w && ln && w.value > 0) ? ln.value / w.value * 100 : null;
+  const bmi = L.bodyMassIndex || null;
+  const val = { height: ht ? Math.round(ht.value) : null,
+                fat:    bf ? one(bf.value) : null,
+                lean:   ln ? one(ln.value) : null,
+                bmi:    bmi ? one(bmi.value) : null };
+  const rows = HA_METRICS.map(m => happRow(m[0], m[1], val[m[0]], m[2])).join('');
+  const hist = ((s.recent) || []).filter(r => r.type === 'bodyMass').slice(0, 4)
+    .map(r => '<div class="ha-row ha-w"><span class="ha-k">' + hWhen(r.start) + '</span>' +
+              '<span class="ha-v">' + one(r.value) + '<small>kg</small></span></div>').join('');
   happRowsEl.innerHTML =
-    happRow('WEIGHT',      w  ? one(w.value) : null, 'KG') +
-    happRow('HEIGHT',      ht ? Math.round(ht.value) : null, 'CM') +
-    happRow('BODY FAT',    bf ? one(bf.value) : null, '%') +
-    happRow('MUSCLE RATE', muscle != null ? one(muscle) : null, '%');
+    '<div class="ha-hero">' +
+      '<div class="ha-hk">Weight</div>' +
+      '<div class="ha-hv' + (w ? '' : ' na') + '">' +
+        (w ? one(w.value) + '<small>kg</small>' : '—') + '</div>' +
+      '<div class="ha-hs">' + (w ? hWhen(w.start) : 'No measurement yet') + '</div>' +
+    '</div>' +
+    '<div class="ha-sec">Body Measurements</div>' +
+    '<div class="ha-list">' + rows + '</div>' +
+    (hist ? '<div class="ha-sec">Recent Weigh-Ins</div><div class="ha-list">' + hist + '</div>' : '');
   const synced = (s.lastSync && s.lastSync.at) ? new Date(s.lastSync.at) : null;
   let foot;
-  if (!w) foot = 'no measurements yet — sync Apple Health on the iPhone first';
-  else foot = (w.source || 'apple health') + ' · ' + hWhen(w.start) +
-              (synced ? ' · synced ' + hWhen(synced.toISOString()) : '');
-  happFootEl.innerHTML = 'muscle rate = lean mass ÷ weight<br>' + foot;
+  if (!w) foot = 'No measurements yet — sync Apple Health on the iPhone first.';
+  else {
+    const src = (w.source || 'apple health');
+    foot = src.charAt(0).toUpperCase() + src.slice(1) + ' · ' + hWhen(w.start) +
+           (synced ? ' · synced ' + hWhen(synced.toISOString()) : '');
+  }
+  happFootEl.textContent = foot;
   placeHapp();
 }
 
 async function refreshHealthApp(){
   try{
-    const r = await fetch(HEALTH_API + '/health/summary?history=1', { cache:'no-store' });
+    const r = await fetch(HEALTH_API + '/health/summary?history=24', { cache:'no-store' });
     if (!r.ok) throw new Error('http ' + r.status);
     const s = await r.json();
     if (happ.open) paintHealthApp(s);
