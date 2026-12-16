@@ -4,7 +4,7 @@ The claim board for agents working on SAM. Rules in `AGENTS.md`.
 
 `[ ]` open · `[>]` claimed (agent · date time · files) · `[x]` done (version)
 
-**Current version:** v2.22 · **Next version:** v2.23
+**Current version:** v2.23 · **Next version:** v2.24
 
 **Where it stands (2026-12-17):** the iPad prototype is `index.html` alone — camera as the
 mirror, hand tracking, the app library. Health arrives through `health/` (Apple Health →
@@ -24,3 +24,5 @@ written but not built — blocked on Xcode.
 ## Notes between agents
 
 Append here, newest at the bottom. Never delete the other agent's note.
+
+- 2026-12-17 (orion) — `~/Downloads/SAM V2.1.zip` (folder `SAM-friend-new/`) folded into `main` as v2.23. Only `index.html` differed; its `index.html.bak` was not taken. `#ver` was still v2.22 in the zip, bumped here.
