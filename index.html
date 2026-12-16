@@ -60,6 +60,16 @@
   }
   #mark #ver{margin-left:8px;letter-spacing:.12em;font-size:11px;opacity:.75}
 
+  /* v2.9: a small red dot in the top right corner while hand tracking is on — nothing at all
+     when it is off (the L-flick gesture), so a glance says whether the mirror is listening */
+  #trkdot{
+    position:absolute;right:6px;top:calc(env(safe-area-inset-top) + 14px);
+    width:10px;height:10px;border-radius:50%;background:#FF3B30;
+    box-shadow:0 0 0 2px rgba(0,0,0,.85),0 0 10px rgba(255,59,48,.95);
+    opacity:0;transition:opacity .2s ease;pointer-events:none;
+  }
+  #trkdot.on{opacity:1}
+
   /* two round buttons at the top: the schedule just to the right of the clock (measureHud
      puts it there), the gear top right — pinch to
      press. 12 % of the stage (--sw / --sh) is the UI_INSET area the HUD is clamped to, so both sit just
@@ -294,7 +304,8 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v2.8</span></div>
+  <div id="mark">SAM<span id="ver">v2.9</span></div>
+  <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -373,6 +384,7 @@ const bootEl  = document.getElementById('boot');
 const bootMsg = document.getElementById('bootMsg');
 const statsEl = document.getElementById('stats');
 const clockEl = document.getElementById('clock');
+const trkDot  = document.getElementById('trkdot');
 
 /* ---------- state ---------- */
 const state = {
@@ -1428,7 +1440,7 @@ const PINCH_ON = 0.15;                         // closed past this = pinching (a
 const GRAB_OFF  = 0.28;                        // a press and a drag both end only when it opens out
 const SIZE_DAMP = 0.55;                        // < 1 damps hand travel, so the size moves gently
 const SIZE_SMOOTH = 200;                       // ms — the size eases toward where the hands say
-const DRAG_SLOP   = 10;                        // px the pinch may travel off the spot it landed on before it grabs
+const DRAG_SLOP   = 22;                        // px the pinch may travel off the spot it landed on before it grabs — a click's wobble does not drag
 const PRESS_PAD = 7;                           // px of slack around an element's box
 const PRESS_COOL = 320;                        // ms — one press per element, so a wobbling grip cannot double-tap
 const SIZE_GRACE = 160;                        // ms a sizing pinch may slip before the job drops
@@ -1811,8 +1823,10 @@ function updateHud(now, dt){
       } else if (!hud.grab && h.item.draggable !== false){
         // the pinch has moved off the spot it landed on: that is a drag, at once — no hold to
         // wait out. The grab keeps the landing point, so the element moves exactly with the fingers
+        // past the slop, the grab starts at the pinch's current point, so the element does not
+        // jump by the distance it took to get there
         const p = pinchTips(t);
-        if (Math.hypot(p.x - h.p0.x, p.y - h.p0.y) > DRAG_SLOP) startGrab(t, h.item, h.p0, false, now);
+        if (Math.hypot(p.x - h.p0.x, p.y - h.p0.y) > DRAG_SLOP) startGrab(t, h.item, p, false, now);
       }
       continue;
     }
@@ -2080,6 +2094,7 @@ function spreadNow(a, b, now){
 function setTracking(on, now){
   if (state.tracking === on) return;
   state.tracking = on;
+  trkDot.classList.toggle('on', on);          // the red dot in the top right
   flick.lockUntil = now + FLICK_LOCK_MS;      // no toggle straight back
   if (!on){
     hud.grab = null; hud.size = null; hud.holds.clear(); hud.pinches.clear();
@@ -2483,6 +2498,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 resize();              // the stage is turned and sized first, so the measurements are true
 measureHud();
 clampHud();
+trkDot.classList.toggle('on', state.tracking);   // tracking starts on, so the dot starts on
 requestAnimationFrame(tick);
 
 (async () => {
