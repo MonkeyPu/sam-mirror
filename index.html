@@ -294,7 +294,7 @@
   <canvas id="hud"></canvas>
 
   <div id="clock"><div class="t">--:--</div><div class="d">&nbsp;</div></div>
-  <div id="mark">SAM<span id="ver">v2.7</span></div>
+  <div id="mark">SAM<span id="ver">v2.8</span></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -762,12 +762,14 @@ function toggleSched(){
 }
 
 /* ---------- the app library — two hands draw its rectangle ---------- */
-/* Touch the two hands together so the thumb tips meet and the index tips meet — a diamond,
-   whichever hand is on top. That arms it. Pull the hands apart: the rectangle the four
+/* Touch the two hands together so the thumb tips actually meet and the index tips actually
+   meet — a diamond, whichever hand is on top — with both hands' thumb ↔ index spread at 100 %
+   on the DIST gauge. That arms it. Pull the hands apart: the rectangle the four
    fingertips span is the library, and it is SET by closing both pinches (index onto thumb on
    each hand) — the box is frozen at the size it had while the fingers were still open, so the
    pinch does not shrink it. Letting the hands go drops the drawing instead. */
-const LIB_TOUCH   = 0.70;   // the diamond: thumb tip ↔ thumb tip and index tip ↔ index tip, in palm lengths
+const LIB_TOUCH   = 0.25;   // the fingers themselves have to touch: thumb tip ↔ thumb tip and index tip ↔ index tip, in palm lengths
+const LIB_SPREAD  = 0.995;  // thumb ↔ index spread on the DIST gauge that arms it: 100 % on both hands
 const LIB_MIN_W   = 150;    // px — the smallest rectangle that counts as drawn
 const LIB_MIN_H   = 130;
 const LIB_GRACE   = 320;    // ms the drawing survives a hand the tracker has lost
@@ -777,7 +779,7 @@ const LIB_CANCEL  = 140;    // ms the hands hold the diamond again to cancel a d
 
 const libEl = document.getElementById('lib');
 const libXEl = document.getElementById('libx');
-/* the box is a pinch target like every other HUD item: hold a pinch on it (or a fist) to drag
+/* the box is a pinch target like every other HUD item: pinch it and move (or close a fist) to drag
    it, and a second pinch on it sizes it. The X in its top-left corner is the only thing that
    closes it — a pinch on the stage around it no longer does */
 const lib = {
@@ -823,7 +825,7 @@ function closeLib(){
 }
 
 // is the library held right now? a hand dragging it (or a second hand sizing it — both live in
-// hud.grab), or a pinch on it that is still waiting out HOLD_MS before it turns into a drag.
+// hud.grab), or a pinch that landed on it and has not moved off the spot yet.
 // The app tiles do not answer while it is held
 function libHeld(){
   if (hud.grab && hud.grab.item === lib) return true;
@@ -865,12 +867,15 @@ function updateLibrary(live, now){
     const same  = Math.max(dist2(A.p4, B.p4), dist2(A.p8, B.p8)) / span;   // thumb↔thumb, index↔index
     const cross = Math.max(dist2(A.p4, B.p8), dist2(A.p8, B.p4)) / span;   // the same diamond the other way up
     const touch = Math.min(same, cross);
-    G.dbg = { touch, pinch: [pinchRatio(live[0]), pinchRatio(live[1])],
+    const spread = [pinchPct(pinchRatio(live[0])), pinchPct(pinchRatio(live[1]))];   // 1 = 100 % on the DIST gauge
+    G.dbg = { touch, pinch: [pinchRatio(live[0]), pinchRatio(live[1])], spread,
               at: { x: (A.p8.x + B.p8.x) / 2, y: (A.p8.y + B.p8.y) / 2 } };
 
     if (!G.armed){
-      // the diamond: thumb tips together and index tips together, whichever hand is on top
-      if (touch < LIB_TOUCH && now - lib.openedAt > LIB_COOL){
+      // the diamond: thumb tips together and index tips together, whichever hand is on top —
+      // and both hands' thumb ↔ index spread at 100 %, so a plain pinch never arms it
+      if (touch < LIB_TOUCH && spread[0] >= LIB_SPREAD && spread[1] >= LIB_SPREAD &&
+          now - lib.openedAt > LIB_COOL){
         G.armed = true; G.seen = now; G.apart = now; G.box = null;
       }
       return;
@@ -1389,7 +1394,11 @@ function drawLibDbg(){
   ctx.fillText(b ? 'box ' + Math.round(b.w) + '×' + Math.round(b.h)
                  : 'box –  ' + LIB_MIN_W + '×' + LIB_MIN_H, d.at.x, d.at.y - 38 * unit);
   if (d.pinch) ctx.fillText('pinch ' + d.pinch[0].toFixed(2) + ' / ' + d.pinch[1].toFixed(2) +
-                            '  ≤ ' + PINCH_ON.toFixed(2), d.at.x, d.at.y - 18 * unit);
+                            '  ≤ ' + PINCH_ON.toFixed(2) +
+                            (d.spread ? '   spread ' + Math.round(d.spread[0] * 100) + '% / ' +
+                                        Math.round(d.spread[1] * 100) + '%  ' +
+                                        Math.round(LIB_SPREAD * 100) + '%' : ''),
+    d.at.x, d.at.y - 18 * unit);
   ctx.restore();
 }
 
@@ -1413,17 +1422,17 @@ function drawFlickDbg(){
   ctx.restore();
 }
 
-/* ---------- HUD objects — pinch to press, hold the pinch to drag, two hands pinch to size ---------- */
+/* ---------- HUD objects — pinch to press, move the pinch to drag, two hands pinch to size ---------- */
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 const PINCH_ON = 0.15;                         // closed past this = pinching (a press begins)
 const GRAB_OFF  = 0.28;                        // a press and a drag both end only when it opens out
 const SIZE_DAMP = 0.55;                        // < 1 damps hand travel, so the size moves gently
 const SIZE_SMOOTH = 200;                       // ms — the size eases toward where the hands say
-const HOLD_MS   = 520;                         // pinch held this long on an element starts dragging
+const DRAG_SLOP   = 10;                        // px the pinch may travel off the spot it landed on before it grabs
 const PRESS_PAD = 7;                           // px of slack around an element's box
 const PRESS_COOL = 320;                        // ms — one press per element, so a wobbling grip cannot double-tap
 const SIZE_GRACE = 160;                        // ms a sizing pinch may slip before the job drops
-// a whole fist grabs at once, no 520 ms hold: every finger folded into the palm — its tip
+// a whole fist grabs at once, no movement needed: every finger folded into the palm — its tip
 // closer to its own knuckle than a straight finger's is, measured in palm widths so it does
 // not depend on how near the hand is. It counts as a fist on the way in at a tighter ratio
 // than it lets go at, so the grab does not flicker while the hand closes or opens.
@@ -1446,7 +1455,7 @@ const THROW_BOUNCE   = 0.55;                   // speed kept when a thrown item 
 const hud = {
   grab: null, size: null, throw: null,
   glide: new Map(),          // item -> { x0, y0, s0, tx, ty, ts, t0, dur } while it glides home
-  holds: new Map(),          // track idx -> { item, since } : the element a hand is pinching
+  holds: new Map(),          // track idx -> { item, p0 } : the element a hand is pinching, at the point it landed
   pinches: new Map(),        // track idx -> true while that hand's pinch is closed (CLICK edge)
   items: [
     { el: clockEl, name: 'CLOCK' },
@@ -1776,9 +1785,9 @@ function updateHud(now, dt){
 
   const targets = hudTargets();
 
-  // every other hand: a pinch on an element presses it; keep the pinch closed on that
-  // element and the press turns into a drag of it. A whole fist grabs the element under the
-  // palm the moment it closes — no hold, and a fist never presses anything
+  // every other hand: a pinch on an element presses it; move that closed pinch and it grabs the
+  // element at once — no hold to wait out. A whole fist grabs the element under the
+  // palm the moment it closes — no movement needed, and a fist never presses anything
   for (const t of live){
     if (hud.grab && t.idx === hud.grab.idx) continue;
     if (hud.size && t.idx === hud.size.idx) continue;       // that hand is sizing a held item
@@ -1799,11 +1808,11 @@ function updateHud(now, dt){
       if (r > GRAB_OFF){                                    // opened out: the press is over
         if (h.item.pressOnRelease) firePress(h.item, t, now);
         hud.holds.delete(t.idx);
-      } else if (!hud.grab && now - h.since >= (h.item.holdMs ?? HOLD_MS) && h.item.draggable !== false){
+      } else if (!hud.grab && h.item.draggable !== false){
+        // the pinch has moved off the spot it landed on: that is a drag, at once — no hold to
+        // wait out. The grab keeps the landing point, so the element moves exactly with the fingers
         const p = pinchTips(t);
-        // the fingers have to still be on the element for the press to become a drag
-        if (!inBox(h.item, p.a, PRESS_PAD) || !inBox(h.item, p.b, PRESS_PAD)) continue;
-        startGrab(t, h.item, p, false, now);
+        if (Math.hypot(p.x - h.p0.x, p.y - h.p0.y) > DRAG_SLOP) startGrab(t, h.item, h.p0, false, now);
       }
       continue;
     }
@@ -1814,7 +1823,7 @@ function updateHud(now, dt){
     if (!hit) continue;                                     // pinched empty stage: nothing
     // remember where on the element the fingers landed, so the drag keeps that point
     // under the pinch instead of floating the element somewhere near the hand
-    hud.holds.set(t.idx, { item: hit, since: now });
+    hud.holds.set(t.idx, { item: hit, p0: p });
     if (!hit.pressOnRelease) firePress(hit, t, now);        // pinch = press, right away
   }
 }
