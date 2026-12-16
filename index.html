@@ -45,7 +45,12 @@
   /* clock — bright blue (not white, so it still reads over a white background), thin,
      sits where a mirror would put it */
   #clock{
-    position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:52px;
+    /* v2.16: 8.7 % of the stage width — 2.5 cm in from the left edge on a 28.7 cm screen
+       (72 px sat at ~1.5 cm, and the HUD clamp was pushing it out a little further)
+       v2.17: --clkink is the time's own left bearing, set by alignClockInk(); the date and the
+       weather line are inset by it so their ink lines up with the digits, not with the box */
+    --clkink:0px;
+    position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:calc(var(--sw) * .087);
     font-weight:200;line-height:.95;letter-spacing:.02em;
     color:var(--ink);text-shadow:var(--ol),0 0 20px rgba(105,242,255,.8),0 0 46px rgba(105,242,255,.45);
     opacity:1;transition:opacity .3s;
@@ -170,15 +175,7 @@
   #sched .sb .st{margin-left:auto;font-size:.82em;font-variant-numeric:tabular-nums;
     color:rgba(215,251,255,.92);white-space:nowrap}
   #sched .sb.rest{opacity:.3}
-  #sched .sb.past{opacity:.26}
-  #sched .sb.now{opacity:1;background:rgba(105,242,255,.16);color:#fff;
-    text-shadow:0 0 12px rgba(105,242,255,.7);
-    box-shadow:inset 0 0 18px rgba(105,242,255,.14)}
-  #sched .sb.now .st{color:var(--ink)}
   #sched .nowbar{display:none}   /* v2.10: no progress line in the timetable */
-  #sched .sf{margin-top:10px;padding-top:9px;border-top:1px solid rgba(105,242,255,.18);
-    font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
-    color:rgba(160,245,255,.72)}
   /* the app library: an empty glass rectangle that the two-hand diamond gesture opens. Its
      box is the rectangle the hands drew, so openLib() sets its size and its spot inline */
   #lib{
@@ -345,13 +342,15 @@
   #clock{color:#fff;font-weight:600;letter-spacing:-.04em;line-height:.92;
     text-shadow:0 1px 2px rgba(0,0,0,.45),0 6px 30px rgba(0,0,0,.55)}
   #clock .d{font-size:clamp(12px,calc(var(--sw) * .016),17px);font-weight:500;letter-spacing:-.01em;
-    text-transform:none;color:var(--label2);margin-top:8px;opacity:1;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+    text-transform:none;color:var(--label2);margin-top:8px;opacity:1;text-shadow:0 1px 2px rgba(0,0,0,.5);
+    margin-left:var(--clkink)}
 
   /* the weather line, in the iPhone Weather widget's language: a filled glyph, the temperature,
      then the day's range in secondary type */
   #wthr{gap:9px;font-weight:500;letter-spacing:-.01em;color:#fff;opacity:1;
-    text-shadow:0 1px 3px rgba(0,0,0,.55)}
-  #wthr .wi{width:1.5em;height:1.5em;display:grid;place-items:center;filter:none}
+    text-shadow:0 1px 3px rgba(0,0,0,.55);left:var(--clkink)}
+  #wthr .wi{width:1.5em;height:1.5em;display:grid;place-items:center;filter:none;
+    margin-left:calc(var(--wiPad,0) * -1.5em)}
   #wthr .wi svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 3px rgba(0,0,0,.4))}
   #wthr .wt{font-weight:500;font-variant-numeric:tabular-nums}
   #wthr .whl{font-size:.66em;font-weight:500;letter-spacing:-.01em;text-transform:none;
@@ -418,12 +417,6 @@
   #sched .sb .sn{font-weight:600}
   #sched .sb .st{color:var(--label2);font-weight:500}
   #sched .sb.rest{opacity:.28}
-  #sched .sb.past{opacity:.3}
-  #sched .sb.now{background:rgba(10,132,255,.22);color:#fff;text-shadow:none;box-shadow:none;
-    border-radius:10px}
-  #sched .sb.now .st{color:var(--ink)}
-  #sched .sf{border-top:.5px solid var(--hair);margin-top:11px;padding-top:10px;font-size:11px;
-    font-weight:500;letter-spacing:-.01em;text-transform:none;color:var(--label2)}
 
   /* the app library */
   #libapps .app{background:rgba(118,118,128,.2);border:.5px solid rgba(255,255,255,.14);
@@ -471,6 +464,80 @@
   #boot .spin{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.16);
     border-top-color:rgba(255,255,255,.9);animation:spin .9s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* v2.15: the layering — the camera feed sits under the clock, the HUD canvas (hands, ripples,
+     toasts) is over it, and every card and button is over both. So the clock is the one element
+     that can go behind things */
+  #cam{z-index:0}
+  #clock{z-index:1}
+  #hud{z-index:2}
+  /* v2.18 — the health card: what Apple Health says, read from the SAM health API
+     (health/server.py on 127.0.0.1:8787). A passive readout — no pinch target, no drag, and
+     no collision with the elements: it hangs under the mark on the right, and only appears
+     once there is at least one real measurement in the store. */
+  #health{
+    position:absolute;right:22px;top:calc(env(safe-area-inset-top) + 58px);
+    width:clamp(196px,calc(var(--sw) * .2),256px);display:none;
+    padding:14px 16px 13px;border-radius:26px;
+    background:rgba(0,0,0,.84);border:1.5px solid rgba(105,242,255,.85);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 24px rgba(105,242,255,.28),inset 0 0 22px rgba(105,242,255,.06);
+    -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
+    color:var(--ink);text-shadow:var(--ol);
+    font-size:clamp(10px,calc(var(--sw) * .0125),13px);letter-spacing:.14em;
+    text-transform:uppercase;line-height:1.3;transition:opacity .3s;
+  }
+  #health.on{display:block}
+  #health.stale{opacity:.5}          /* the API stopped answering — the numbers are the last ones */
+  #health .hht{display:flex;justify-content:space-between;font-size:.78em;letter-spacing:.3em;opacity:.85}
+  #health .hht .dot{letter-spacing:0;opacity:.9}
+  #health.stale .hht .dot{opacity:.35}
+  #health .hw{display:flex;align-items:baseline;gap:7px;margin:8px 0 2px;
+    font-size:2.4em;font-weight:300;letter-spacing:0;text-transform:none;
+    font-variant-numeric:tabular-nums;text-shadow:var(--ol),0 0 18px rgba(105,242,255,.6)}
+  #health .hw small{font-size:.34em;font-weight:500;letter-spacing:.2em;opacity:.9;text-transform:uppercase}
+  #health .hd{font-size:.78em;letter-spacing:.16em;opacity:.8}
+  #health .hrow{display:flex;justify-content:space-between;gap:12px;padding:3px 0;
+    font-size:.86em;letter-spacing:.12em}
+  #health .hrow b{font-weight:600;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+  #health .hsep{margin:9px 0 6px;border-top:1px solid rgba(105,242,255,.35)}
+  #health .hh{font-size:.76em;letter-spacing:.3em;opacity:.8;margin-bottom:5px}
+  #health .hl div{display:flex;justify-content:space-between;font-size:.8em;letter-spacing:.1em;padding:2px 0;opacity:.9}
+  #health .hf{margin-top:9px;font-size:.72em;letter-spacing:.13em;opacity:.7;text-transform:none}
+  /* v2.19 — the HEALTH app in the library: a card in the middle of the stage, the four body
+     numbers one row each, and a close circle inside its top-right corner */
+  #happ{
+    position:absolute;display:none;padding:18px 18px 14px;border-radius:26px;
+    width:clamp(230px,calc(var(--sw) * .58),380px);
+    background:rgba(0,0,0,.86);border:1.5px solid rgba(105,242,255,.85);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 30px rgba(105,242,255,.28),inset 0 0 24px rgba(105,242,255,.06);
+    -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
+    color:var(--ink);text-shadow:var(--ol);
+    font-size:clamp(11px,calc(var(--sw) * .0155),16px);line-height:1.3;
+  }
+  #happ.open{display:block}
+  #happ .ha-h{font-size:.78em;letter-spacing:.3em;opacity:.85;text-transform:uppercase;
+    padding-right:54px;margin-bottom:6px}
+  #happ .ha-row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;
+    padding:8px 0;border-top:1px solid rgba(105,242,255,.22)}
+  #happ .ha-row:first-child{border-top:none}
+  #happ .ha-k{font-size:.78em;letter-spacing:.2em;opacity:.85;text-transform:uppercase}
+  #happ .ha-v{font-size:1.5em;font-weight:600;letter-spacing:.02em;text-transform:none;
+    font-variant-numeric:tabular-nums;text-shadow:var(--ol),0 0 14px rgba(105,242,255,.55)}
+  #happ .ha-v small{font-size:.45em;font-weight:500;letter-spacing:.18em;opacity:.85;
+    margin-left:5px;text-transform:uppercase}
+  #happ .ha-f{margin-top:10px;padding-top:9px;border-top:1px solid rgba(105,242,255,.35);
+    font-size:.7em;letter-spacing:.12em;opacity:.7;line-height:1.5}
+  #happx{
+    position:absolute;right:12px;top:12px;width:44px;height:44px;border-radius:50%;
+    display:grid;place-items:center;
+    border:1.5px solid rgba(105,242,255,.9);background:rgba(0,0,0,.78);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 16px rgba(105,242,255,.35);
+    color:var(--ink);filter:drop-shadow(0 0 8px rgba(105,242,255,.65));
+  }
+  #happx svg{width:18px;height:18px;display:block}
+  #mark,#trkdot,#gear,#schedbtn,#sched,#lib,#fitter,#ward,#health,#happ{z-index:3}
+  #panel{z-index:4}
+  #boot{z-index:9}
 </style>
 </head>
 <body>
@@ -489,7 +556,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v2.14</span></div>
+  <div id="mark">SAM<span id="ver">v2.19</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -511,7 +578,6 @@
   <div id="sched">
     <div class="sh"><span id="schedDay"></span><span id="schedRot"></span></div>
     <div class="strip"><div class="hrs" id="schedHrs"></div><div class="col" id="schedCol"></div></div>
-    <div class="sf" id="schedFoot"></div>
   </div>
   <div id="lib"><div id="libx" title="Close">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -525,6 +591,14 @@
           <path d="M9 2.6 4 5.2l1.7 4.2L8 8.5V21h8V8.5l2.3.9L20 5.2l-5-2.6a3 3 0 0 1-6 0Z"/>
         </svg>
         <span class="an">FITTER</span>
+      </div>
+      <div class="app" id="app-health" title="Health">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20.4S4.2 15.6 4.2 9.7A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.8 2.4c0 5.9-7.8 10.7-7.8 10.7Z"/>
+          <path d="M7.4 12.6h2.2l1-1.9 1.5 3.2 1-1.3h3.5"/>
+        </svg>
+        <span class="an">HEALTH</span>
       </div>
     </div>
   </div>
@@ -553,8 +627,19 @@
     <span id="fitstat">loading body model…</span>
   </div>
   <div id="ward"><div class="wh">WARDROBE</div><div id="wardgrid"></div></div>
+  <div id="happ">
+    <div id="happx" title="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M6 6l12 12M18 6L6 18"/>
+      </svg>
+    </div>
+    <div class="ha-h">APPLE HEALTH</div>
+    <div id="happrows"></div>
+    <div class="ha-f" id="happfoot"></div>
+  </div>
   <div id="panel"><div class="ph">SETTINGS</div></div>
   <div id="stats"></div>
+  <div id="health"></div>
 
   <div id="boot">
     <div class="logo">SAM</div>
@@ -891,24 +976,11 @@ function blocksFor(rotation){
   return merged;
 }
 
-// the same one-liner Timeline puts under its day strip (ported from the gesture build, v71)
-function statusLine(blocks, minute){
-  if (!blocks.length) return '';
-  if (minute < blocks[0].start) return 'Before school · starts ' + clockStr(blocks[0].start);
-  const cur = blocks.find(b => minute >= b.start && minute < b.end);
-  if (!cur) return 'Done for the day';
-  const rem = Math.max(0, cur.end - minute);
-  if (cur.kind === 'lesson')
-    return cur.title + ' · ' + rem + ' min left · ends ' + clockStr(cur.end);
-  return (cur.title || 'Free') + ' · ' + rem + ' min left';
-}
-
 const schedEl     = document.getElementById('sched');
 const schedDayEl  = document.getElementById('schedDay');
 const schedRotEl  = document.getElementById('schedRot');
 const schedHrsEl  = document.getElementById('schedHrs');
 const schedColEl  = document.getElementById('schedCol');
-const schedFootEl = document.getElementById('schedFoot');
 /* the timetable card is an element of its own (v2.14): a pinch drags it and a second pinch
    sizes it, and the card never follows the button's own stretch. When it opens it hangs
    under the button; once it has been moved it stays where it was put */
@@ -919,10 +991,8 @@ const sched = {
 
 function renderSched(){
   const now = new Date();
-  const minute = now.getHours() * 60 + now.getMinutes();
   const rot = rotationFor(now);
   const blocks = blocksFor(rot);
-  const cur = blocks.find(b => minute >= b.start && minute < b.end);
   const dayStart = blocks.length ? blocks[0].start : TIMELINE.dayStart;
   const dayEnd   = blocks.length ? blocks[blocks.length - 1].end : TIMELINE.normalEnd;
   const total = Math.max(1, dayEnd - dayStart);
@@ -938,16 +1008,16 @@ function renderSched(){
     hrs += '<span style="top:' + pct(h) + '">' + clockStr(h) + '</span>';
   schedHrsEl.innerHTML = hrs;
 
-  // the strip: flush blocks whose height is their real duration (v2.10: no progress line)
+  // the strip: flush blocks whose height is their real duration. v2.15: nothing on the card
+  // follows the clock — no highlight on the lesson you are in, no dimming of the ones that are
+  // over, no footer line. It is a plain timetable for a mirror that lives at home
   schedColEl.innerHTML = blocks.map(b => {
-    const cls = 'sb' + (b.kind === 'rest' ? ' rest' : '') +
-                (b === cur ? ' now' : (minute >= b.end ? ' past' : ''));
+    const cls = 'sb' + (b.kind === 'rest' ? ' rest' : '');
     return '<div class="' + cls + '" style="flex:' + (b.end - b.start) + ' 1 0px">' +
            (b.title ? '<span class="sn">' + b.title + '</span><span class="st">' +
                       clockStr(b.start) + '–' + clockStr(b.end) + '</span>' : '') +
            '</div>';
   }).join('');
-  schedFootEl.textContent = statusLine(blocks, minute);
   if (sched.open) placeSched();
 }
 
@@ -1000,9 +1070,11 @@ function followSchedBtn(){
 
 function toggleSched(){
   sched.open = !sched.open;
+  // v2.15: closing the card puts it back to its own size, so it opens at 1× every time
+  if (!sched.open){ sched.s = 1; sched.moved = false; if (sched.x != null) applyHud(sched); }
   schedEl.classList.toggle('open', sched.open);
   schedBtnEl.classList.toggle('on', sched.open);
-  if (sched.open){ sched.moved = false; renderSched(); placeSched(); }
+  if (sched.open){ sched.moved = false; sched.s = 1; renderSched(); placeSched(); }
 }
 
 /* ---------- the app library — two hands draw its rectangle ---------- */
@@ -1220,6 +1292,10 @@ const LIB_APPS = [
     item: { name: 'FITTER APP', draggable: false,
             press(){ if (libHeld()) return; closeLib(); openFitter(); } },
     box: null },
+  { el: document.getElementById('app-health'),
+    item: { name: 'HEALTH APP', draggable: false,
+            press(){ if (libHeld()) return; closeLib(); openHealthApp(); } },
+    box: null },
 ];
 
 let pose = null, poseLoading = false, lastPoseTime = -1;
@@ -1333,29 +1409,33 @@ function drawPose(now){
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // the bones: a soft dark pass first, then system green — it reads over a bright reflection
-  for (const pass of [[7.5, 'rgba(0,0,0,.55)', 0], [3.4, '#30D158', 0]]){
-    ctx.strokeStyle = pass[1];
-    ctx.lineWidth = pass[0] * unit;
-    ctx.shadowColor = pass[1];
-    ctx.shadowBlur = pass[2] * unit;
-    ctx.beginPath();
-    for (const [a,b] of POSE_EDGES){
-      if (!vis[a] || !vis[b]) continue;
-      ctx.moveTo(pts[a].x, pts[a].y);
-      ctx.lineTo(pts[b].x, pts[b].y);
-    }
-    ctx.stroke();
+  // v2.15: the same skeleton the hand tracking draws — a dark pass first, then white over it
+  // with a soft black shadow, so the body reads against a bright room
+  ctx.beginPath();
+  for (const [a,b] of POSE_EDGES){
+    if (!vis[a] || !vis[b]) continue;
+    ctx.moveTo(pts[a].x, pts[a].y);
+    ctx.lineTo(pts[b].x, pts[b].y);
   }
+  ctx.strokeStyle = 'rgba(0,0,0,.55)';
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 8 * unit;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.92)';
+  ctx.shadowColor = 'rgba(0,0,0,.55)';
+  ctx.shadowBlur = 8 * unit;
+  ctx.lineWidth = 3.8 * unit;
+  ctx.stroke();
 
-  // the joints: a soft dark disc with a small white one inside — no glow
+  // the joints: plain white dots, no glow, exactly like a hand's
+  ctx.fillStyle = 'rgba(255,255,255,.7)';
+  ctx.shadowColor = 'rgba(0,0,0,.55)';
+  ctx.shadowBlur = 4 * unit;
   for (let i = 0; i < pts.length; i++){
     if (!vis[i]) continue;
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(0,0,0,.55)';
-    ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 4.8 * unit, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = i === 0 ? 'rgba(255,255,255,.95)' : '#30D158';
-    ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 2.8 * unit, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.arc(pts[i].x, pts[i].y, 3 * unit, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -1864,6 +1944,12 @@ function boxOf(el){
 
 const SCHED_GAP = 94;      // v2.14: px between the clock's right edge and the schedule button
                            // (44 sat on top of the clock's glow; one element's width more clears it)
+                           // v2.16: sb.x is measured from the clock's own spot, so moving the
+                           // clock's left in the stylesheet carries the button along with it
+                           // v2.17: pulled 1.5 cm to the left — 1.5 cm on a 28.7 cm-wide stage
+                           // is .0523 of the stage width, so the gap is measured, not fixed
+const SCHED_PULL = .0523;
+const schedGap = () => Math.max(18, SCHED_GAP - S.w * SCHED_PULL);
 function measureHud(){
   hud.throw = null;               // a coasting item stops when the HUD is laid out afresh
   // put every element back where the stylesheet lays it out before reading, so a flip of the
@@ -1890,7 +1976,7 @@ function measureHud(){
   const clk = hud.items.find(it => it.name === 'CLOCK');
   const sb  = hud.items.find(it => it.name === 'SCHEDULE');
   if (clk && sb){
-    sb.x = clk.x + clk.rw * clk.s + SCHED_GAP + sb.rw * sb.s;
+    sb.x = clk.x + clk.rw * clk.s + schedGap() + sb.rw * sb.s;
     sb.y = clk.y;
     applyHud(sb);
   }
@@ -1948,7 +2034,8 @@ function stageBodies(){
   const out = [];
   for (const it of hud.items){
     if (it === fitter && !fitter.open) continue;          // a closed app is not on the stage
-    if (it.x != null) out.push(it);
+    if (it.name === 'CLOCK') continue;                    // v2.15: the clock gives way to nothing,
+    if (it.x != null) out.push(it);                       // it can sit behind the others
   }
   if (panel.open) out.push(panel);
   if (sched.open) out.push(sched);
@@ -1973,6 +2060,8 @@ function pushOut(a, b, pad = 0){
 // others stay where they are. Three passes settle the case of being squeezed between two
 function separate(it, pad = 0){
   if (it.x == null || it.y == null) return;
+  // v2.15: the clock is the one element that can go behind things, so it is never pushed out
+  if (it.name === 'CLOCK') return;
   // a button never gives way to the card that hangs from it: that card is re-placed under it
   const skip = it.name === 'SETTINGS' ? panel : it.name === 'SCHEDULE' ? sched : null;
   for (let pass = 0; pass < 3; pass++){
@@ -2057,12 +2146,6 @@ const SIZE_PAD = 24;      // px of slack around the item for the second pinching
 // items, then the panel itself
 function hudTargets(){
   const out = [];
-  // today's weather sits inside the CLOCK block, so its own box is offered ahead of it
-  if (weather.data){
-    const r = boxOf(wthrEl);
-    out.push({ x: r.left + r.width / 2, y: r.top + r.height / 2,
-               rw: Math.max(12, r.width / 2), rh: Math.max(10, r.height / 2), item: wthrItem });
-  }
   // Fitter's buttons sit inside Fitter's column, so they are checked before
   // everything else
   if (fitter.open && fitter.xb)
@@ -2078,6 +2161,10 @@ function hudTargets(){
   if (lib.open && lib.xb)
     out.push({ x: lib.x + lib.xb.dx * lib.s, y: lib.y + lib.xb.dy * lib.s,
                rw: lib.xb.rw * lib.s, rh: lib.xb.rh * lib.s, item: libX });
+  // the health app's close circle sits inside its card, so it is checked early too
+  if (happ.open && happ.xb)
+    out.push({ x: happ.x + happ.xb.dx * happ.s, y: happ.y + happ.xb.dy * happ.s,
+               rw: happ.xb.rw * happ.s, rh: happ.xb.rh * happ.s, item: happX });
   // the app tiles inside the library — offered only while the library is not held, so a pinch
   // on a tile cannot launch the app while the library is being dragged or sized
   if (lib.open && lib.xb && !libHeld()) for (const a of LIB_APPS) if (a.box)
@@ -2099,6 +2186,16 @@ function hudTargets(){
   if (sched.open) out.push({ x: sched.x, y: sched.y, rw: sched.rw * sched.s, rh: sched.rh * sched.s, item: sched });
   if (lib.open)   out.push({ x: lib.x,   y: lib.y,   rw: lib.rw * lib.s, rh: lib.rh * lib.s, item: lib });
   if (ward.open)  out.push({ x: ward.x,  y: ward.y,  rw: ward.rw, rh: ward.rh, item: ward });
+  // v2.15: the clock and the weather line inside it are offered last — the clock is the one
+  // element that can sit behind another, so whatever covers it wins the pinch
+  if (weather.data){
+    const r = boxOf(wthrEl);
+    out.push({ x: r.left + r.width / 2, y: r.top + r.height / 2,
+               rw: Math.max(12, r.width / 2), rh: Math.max(10, r.height / 2), item: wthrItem });
+  }
+  const ck = hud.items.find(it => it.name === 'CLOCK');
+  if (ck && ck.x != null)
+    out.push({ x: ck.x, y: ck.y, rw: ck.rw * ck.s, rh: ck.rh * ck.s, item: ck });
   return out;
 }
 
@@ -2683,6 +2780,7 @@ function resize(){
   stageEl.style.transform = S.rot ? 'translateY(' + wh + 'px) rotate(-90deg)' : 'none';
   document.documentElement.style.setProperty('--sw', S.w + 'px');
   document.documentElement.style.setProperty('--sh', S.h + 'px');
+  alignClockInk();              // the time's left bearing follows its font size, so re-read it
   canvas.width  = Math.round(S.w * S.dpr);
   canvas.height = Math.round(S.h * S.dpr);
   ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
@@ -3045,6 +3143,28 @@ function paintWeatherUI(){
   document.getElementById('wfh').textContent = wdeg(d.fHi);
   document.getElementById('wfl').textContent = wdeg(d.fLo);
   wthrEl.classList.add('on');
+  measureWthrPad();
+}
+
+/* v2.17: every glyph carries its own padding inside the 24-unit viewBox, so read the ink's real
+   left edge (measure it once the line is laid out — getBBox is empty while it is hidden) and pull
+   the row back by it: the glyph then starts level with the time's digits, whatever the sky does */
+function measureWthrPad(){
+  let wiPad = 0;
+  try {
+    const svgEl = wthrEl.querySelector('.wi svg');
+    const vw = svgEl.viewBox.baseVal.width || 24;
+    let x0 = Infinity;                              // the union of the glyph's own parts
+    for (const c of svgEl.children){
+      const bb = c.getBBox();
+      if (!bb || !isFinite(bb.x)) continue;
+      const cs = getComputedStyle(c);
+      const sw = (cs.stroke && cs.stroke !== 'none') ? (parseFloat(cs.strokeWidth) || 0) / 2 : 0;
+      x0 = Math.min(x0, bb.x - sw);
+    }
+    if (isFinite(x0)) wiPad = Math.max(0, x0 / vw);
+  }catch(err){}
+  wthrEl.style.setProperty('--wiPad', wiPad.toFixed(3));
 }
 
 /* Pirate Weather: currently for the now numbers, daily.data[0] for today's high and low and
@@ -3088,6 +3208,28 @@ loadWeather();
 setInterval(loadWeather, WEATHER_REFRESH);
 
 /* ---------- clock ---------- */
+// v2.17: the date and the weather line up with the time's INK, not with its box. Tabular
+// figures sit centred in their digit cell, so the leading digit's own left bearing shifts the
+// ink a few px right (a "1" carries the most) and the two lines below read as further left
+// than the clock. measureText gives the bearing for the digit actually on show; --clkink is
+// the offset the date's margin-left and the weather line's left use.
+const inkCtx = document.createElement('canvas').getContext('2d');
+function clockInkLeft(){
+  const tEl = clockEl.querySelector('.t');
+  const txt = (tEl && tEl.textContent || '').trim();
+  if (!txt) return 0;
+  const cs = getComputedStyle(tEl);
+  inkCtx.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+  let ink = -inkCtx.measureText(txt).actualBoundingBoxLeft;      // ink's offset from the origin
+  if (/[0-9]/.test(txt[0])){        // tabular-nums: the digit is centred in the widest digit's cell
+    const cells = '0123456789'.split('').map(c => inkCtx.measureText(c).width);
+    ink += (Math.max(...cells) - inkCtx.measureText(txt[0]).width) / 2;
+  }
+  return Math.max(0, ink);
+}
+function alignClockInk(){
+  clockEl.style.setProperty('--clkink', clockInkLeft().toFixed(2) + 'px');
+}
 function tickClock(){
   const now = new Date();
   const h = now.getHours() % 12 || 12;
@@ -3095,12 +3237,163 @@ function tickClock(){
   clockEl.querySelector('.t').textContent = h + ':' + m;
   clockEl.querySelector('.d').textContent = now.toLocaleDateString(undefined,
     { weekday:'long', month:'short', day:'numeric' });
+  alignClockInk();
 }
 tickClock();
 setInterval(tickClock, 5000);
 updateCountdown();
 setInterval(updateCountdown, 1000);              // the ring empties minute by minute
 setInterval(() => { if (sched.open) renderSched(); }, 20000);   // the timetable keeps up
+
+/* ---------- health: Apple Health → Mac → this card ----------
+   The measurements come from health/server.py (127.0.0.1:8787), which takes them from the
+   iPhone companion (health/ios) or from an Apple Health export backfill. Nothing is
+   invented here: a type with no record is left out, a missing weight shows a dash, and the
+   whole card stays hidden until the store holds at least one real measurement. */
+const HEALTH_API = 'http://127.0.0.1:8787';
+const healthEl = document.getElementById('health');
+const H_UNIT = { bodyFatPercentage:'%', leanBodyMass:'kg', bodyMassIndex:'' };
+const H_NAME = { bodyFatPercentage:'BODY FAT', leanBodyMass:'LEAN MASS', bodyMassIndex:'BMI' };
+let healthSeen = false;
+
+const one = v => (Math.round(v * 10) / 10).toFixed(1);
+function hWhen(iso){
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const now = new Date(), yest = new Date(Date.now() - 864e5);
+  if (d.toDateString() === now.toDateString())
+    return 'TODAY ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  if (d.toDateString() === yest.toDateString()) return 'YESTERDAY';
+  return d.toLocaleDateString(undefined, { day:'numeric', month:'short' }).toUpperCase();
+}
+function renderHealth(s){
+  const L = (s && s.latest) || {};
+  const rows = ['bodyFatPercentage','leanBodyMass','bodyMassIndex'].filter(k => L[k])
+    .map(k => '<div class="hrow"><span>' + H_NAME[k] + '</span><b>' + one(L[k].value) + H_UNIT[k] + '</b></div>')
+    .join('');
+  const hist = ((s.recent) || []).filter(r => r.type === 'bodyMass').slice(0, 4)
+    .map(r => '<div><span>' + hWhen(r.start) + '</span><span>' + one(r.value) + ' kg</span></div>').join('');
+  if (!L.bodyMass && !rows){ healthEl.classList.remove('on'); return; }
+  const w = L.bodyMass;
+  const synced = s.lastSync && s.lastSync.at ? new Date(s.lastSync.at) : null;
+  let foot = '';
+  if (w) foot = w.source + ' · ' + hWhen(w.start);
+  if (synced) foot += (foot ? ' · ' : '') + 'synced ' + hWhen(synced.toISOString());
+  healthEl.innerHTML =
+    '<div class="hht"><span>APPLE HEALTH</span><span class="dot">●</span></div>' +
+    '<div class="hw">' + (w ? one(w.value) + '<small>kg</small>' : '—') + '</div>' +
+    (w ? '<div class="hd">' + hWhen(w.start) + '</div>' : '') +
+    (rows ? '<div class="hsep"></div>' + rows : '') +
+    (hist ? '<div class="hsep"></div><div class="hh">WEIGH-INS</div><div class="hl">' + hist + '</div>' : '') +
+    (foot ? '<div class="hf">' + foot + '</div>' : '');
+  healthEl.classList.add('on');
+  healthEl.classList.remove('stale');
+  healthSeen = true;
+}
+async function pullHealth(){
+  try{
+    const r = await fetch(HEALTH_API + '/health/summary?history=12', { cache:'no-store' });
+    if (!r.ok) throw new Error('http ' + r.status);
+    renderHealth(await r.json());
+  }catch(err){
+    if (healthSeen) healthEl.classList.add('stale');   // keep the last numbers, mark them old
+  }
+}
+pullHealth();
+setInterval(pullHealth, 30000);
+
+/* ---------- v2.19: the HEALTH app in the library ----------
+   Opened from the app-library tile. It shows weight, height, body fat rate and muscle rate, and
+   re-reads the Mac health API from scratch every time it opens — cache:'no-store', so a card
+   opened again a second later cannot show a stale answer — plus every 15 s while it stays open.
+   Nothing here is invented: a type with no measurement shows a dash, the muscle rate needs both
+   lean mass and weight (lean mass ÷ weight), and an API that is down says so in the card. */
+const happEl     = document.getElementById('happ');
+const happXEl    = document.getElementById('happx');
+const happRowsEl = document.getElementById('happrows');
+const happFootEl = document.getElementById('happfoot');
+const happ  = { el: happEl, name: 'HEALTH', x: 0, y: 0, s: 1, rw: 0, rh: 0, open: false, xb: null };
+const happX = { name: 'HEALTH CLOSE', draggable: false, press(){ closeHealthApp(); } };
+let happTimer = 0;
+
+function openHealthApp(){
+  if (happ.open) return;
+  happ.open = true;
+  happEl.classList.add('open');
+  paintHealthApp(null, 'reading apple health…');
+  refreshHealthApp();
+  clearInterval(happTimer);
+  happTimer = setInterval(refreshHealthApp, 15000);
+  actionFlash('HEALTH');
+}
+
+function closeHealthApp(){
+  if (!happ.open) return;
+  happ.open = false;
+  clearInterval(happTimer); happTimer = 0;
+  happEl.classList.remove('open');
+  actionFlash('HEALTH OFF');
+}
+
+function happRow(k, v, unit){
+  return '<div class="ha-row"><span class="ha-k">' + k + '</span><span class="ha-v">' +
+         (v == null ? '—' : v + (unit ? '<small>' + unit + '</small>' : '')) + '</span></div>';
+}
+
+// the card is measured at the middle of the stage; placeHapp() runs again on every repaint, so
+// the box and the close circle follow the card as its rows change
+function placeHapp(){
+  if (!happ.open) return;
+  happ.s = 1;
+  happ.x = S.w / 2; happ.y = S.h / 2;
+  applyHud(happ);
+  const r = boxOf(happEl);
+  happ.rw = Math.max(20, r.width  / 2);
+  happ.rh = Math.max(20, r.height / 2);
+  happ.x = S.w / 2; happ.y = S.h / 2;       // recentre once the real size is known
+  applyHud(happ);
+  happ.xb = { dx: happXEl.offsetLeft + happXEl.offsetWidth  / 2 - happ.rw,
+              dy: happXEl.offsetTop  + happXEl.offsetHeight / 2 - happ.rh,
+              rw: happXEl.offsetWidth  / 2, rh: happXEl.offsetHeight / 2 };
+}
+
+// s = the summary from the API, or null with a note (waiting, or the API did not answer)
+function paintHealthApp(s, note){
+  if (!s){
+    happRowsEl.innerHTML = '';
+    happFootEl.textContent = note || '';
+    placeHapp();
+    return;
+  }
+  const L  = s.latest || {};
+  const w  = L.bodyMass || null, ht = L.height || null;
+  const bf = L.bodyFatPercentage || null, ln = L.leanBodyMass || null;
+  const muscle = (w && ln && w.value > 0) ? ln.value / w.value * 100 : null;
+  happRowsEl.innerHTML =
+    happRow('WEIGHT',      w  ? one(w.value) : null, 'KG') +
+    happRow('HEIGHT',      ht ? Math.round(ht.value) : null, 'CM') +
+    happRow('BODY FAT',    bf ? one(bf.value) : null, '%') +
+    happRow('MUSCLE RATE', muscle != null ? one(muscle) : null, '%');
+  const synced = (s.lastSync && s.lastSync.at) ? new Date(s.lastSync.at) : null;
+  let foot;
+  if (!w) foot = 'no measurements yet — sync Apple Health on the iPhone first';
+  else foot = (w.source || 'apple health') + ' · ' + hWhen(w.start) +
+              (synced ? ' · synced ' + hWhen(synced.toISOString()) : '');
+  happFootEl.innerHTML = 'muscle rate = lean mass ÷ weight<br>' + foot;
+  placeHapp();
+}
+
+async function refreshHealthApp(){
+  try{
+    const r = await fetch(HEALTH_API + '/health/summary?history=1', { cache:'no-store' });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const s = await r.json();
+    if (happ.open) paintHealthApp(s);
+  }catch(err){
+    if (happ.open) paintHealthApp(null,
+      'health api is not answering — start health/health.command on the Mac');
+  }
+}
 
 /* ---------- boot ---------- */
 window.addEventListener('resize', resize, { passive:true });
