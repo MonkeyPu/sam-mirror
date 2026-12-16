@@ -552,7 +552,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v2.23</span></div>
+  <div id="mark">SAM<span id="ver">v2.24</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -659,10 +659,13 @@
 
 <script type="module">
 import { FilesetResolver, HandLandmarker, PoseLandmarker }
-  from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+  from "./vendor/mediapipe/vision_bundle.js";
 
-const WASM_ROOT  = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
-const MODEL_URL  = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+// v2.24: MediaPipe is vendored in vendor/mediapipe/ — the JS bundle, the wasm and both models
+// (hand + pose) — so the mirror boots and tracks hands with no internet at all
+const VENDOR     = new URL("./vendor/mediapipe/", document.baseURI).href;
+const WASM_ROOT  = VENDOR + "wasm";
+const MODEL_URL  = VENDOR + "hand_landmarker.task";
 
 const stageEl = document.getElementById('stage');
 const video   = document.getElementById('cam');
@@ -1266,7 +1269,7 @@ function drawLibPreview(){
    skeleton is the whole app. The model loads the first time the app opens and is kept after
    that. On the stage it is only a small column at the right edge: the X that closes it and the
    status line, and as a HUD item it drags and sizes like the rest. */
-const POSE_MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const POSE_MODEL = VENDOR + "pose_landmarker_lite.task";
 // v2.10: body only — the face points (0–10) are neither tracked nor drawn any more
 const POSE_EDGES = [
   [11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[17,19],
