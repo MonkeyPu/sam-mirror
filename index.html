@@ -45,7 +45,7 @@
   /* clock — bright blue (not white, so it still reads over a white background), thin,
      sits where a mirror would put it */
   #clock{
-    position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:22px;
+    position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:52px;
     font-weight:200;line-height:.95;letter-spacing:.02em;
     color:var(--ink);text-shadow:var(--ol),0 0 20px rgba(105,242,255,.8),0 0 46px rgba(105,242,255,.45);
     opacity:1;transition:opacity .3s;
@@ -395,11 +395,11 @@
   #sched,#ward,#lib{border-radius:30px}
   #panel{border-radius:32px}
 
-  /* v2.13 — the schedule card is sized by its button, not by the viewport. placeSched() puts
-     the icon's own (home) diameter on --sd, so the card is always 7.4 icons across and 5.4
-     icons tall, and it grows at exactly the icon's rate when the icon is stretched */
-  #sched{width:calc(var(--sd, 50px) * 7.4)}
-  #sched .strip{height:calc(var(--sd, 50px) * 5.4)}
+  /* v2.14 — the timetable card is an element of its own: its size is fixed here and the card
+     drags and sizes on the stage like any other item (placeSched only hangs it under its
+     button when it opens) */
+  #sched{width:370px}
+  #sched .strip{height:270px}
   /* the library arrives the way a selection does: a quiet fade and a whisper of scale */
   #lib.open{animation:libIn .22s var(--ease)}
   @keyframes libIn{from{opacity:0;scale:.96}to{opacity:1;scale:1}}
@@ -432,8 +432,9 @@
   #libapps .an{font-size:10px;font-weight:600;letter-spacing:-.01em;color:var(--label2);text-shadow:none}
 
   /* Fitter's own column and wardrobe */
-  #fitstat{font-size:11px;font-weight:500;letter-spacing:-.01em;text-transform:none;
-    color:var(--label2);text-shadow:0 1px 3px rgba(0,0,0,.5)}
+  /* v2.14: the status line ("body tracked · 12 points…") is gone — the column is just the
+     buttons now */
+  #fitstat{display:none}
   #ward .wh{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
     color:var(--label2);text-shadow:none}
   #wardgrid .wg{border:.5px solid var(--hair);background:rgba(255,255,255,.06);border-radius:20px;
@@ -488,7 +489,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v2.13</span></div>
+  <div id="mark">SAM<span id="ver">v2.14</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -593,6 +594,7 @@ const state = {
   hudVertical: false,   // the HUD stands vertical (stage turned 90°) — off (the default, v37) = the regular horizontal one
   flipped: true,        // mirror image, always true for now
   fric: 'MEDIUM',       // throw friction mode: HIGH (0.995) / MEDIUM / LOW (FRIC rows)
+  captions: true,       // the little caption pill actionFlash puts up on every action
   tracking: true,       // false while the L-flick gesture has switched the hands off
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh}
   fps: 0, detectMs: 0, handsSeen: 0,
@@ -684,6 +686,12 @@ const ROWS = [
       if (!state.clicks) fx.clicks.length = 0;            // off: drop any ripple still fading
       actionFlash(state.clicks ? 'CLICK ON' : 'CLICK OFF');
     } },
+  // v2.14: the caption pill at the bottom of the mirror can be switched off
+  { name:'CAPTIONS', label:'CAPTIONS', get: () => state.captions, run(){
+      state.captions = !state.captions;
+      if (!state.captions) flash.until = 0;               // off: the pill that is up goes at once
+      actionFlash(state.captions ? 'CAPTIONS ON' : 'CAPTIONS OFF');
+    } },
   { name:'RESET', label:'RESET', icon: RESET_ICON, get: () => false, run(){ resetHud(); } },
   { name:'FRIC LO', label:'Low Friction', fric:true, get: () => state.fric === 'LOW', run(){ setFriction('LOW'); } },
   { name:'FRIC MED', label:'Mid Friction', fric:true, get: () => state.fric === 'MEDIUM', run(){ setFriction('MEDIUM'); } },
@@ -760,10 +768,17 @@ function placePanel(){
   measurePanel();                              // so the panel's own half-size is known
   const g = hud.items.find(it => it.name === 'SETTINGS');
   if (!g || g.x == null) return;
+  const um = uiMargins();
+  const my = Math.max(panel.marginY, um.my);
   panel.x = (g.x + g.rw * g.s) - panel.rw;              // right edges line up
-  panel.y = (g.y + g.rh * g.s + 12) + panel.rh;         // top edge just under the icon
+  // under the icon — and above it when the stage ends before the popup does, so the card can
+  // never come down over its own button (v2.14)
+  const below = (g.y + g.rh * g.s + 12) + panel.rh;     // top edge just under the icon
+  const above = g.y - g.rh * g.s - 12 - panel.rh;
+  panel.y = (below <= S.h - my) ? below : (above >= my) ? above : S.h - my;
   panel.placed = true;
   applyHud(panel);
+  separate(panel);                             // clear of everything else before the rows are read
   measurePanel();                              // rows are re-measured at the new spot
 }
 
@@ -788,6 +803,7 @@ function measurePanel(){
 }
 
 function actionFlash(msg, ms = 1700){
+  if (!state.captions) return;                 // CAPTIONS off: nothing is put up
   flash.msg = msg;
   flash.until = performance.now() + ms;
   flash.pulse = 1;
@@ -893,11 +909,12 @@ const schedRotEl  = document.getElementById('schedRot');
 const schedHrsEl  = document.getElementById('schedHrs');
 const schedColEl  = document.getElementById('schedCol');
 const schedFootEl = document.getElementById('schedFoot');
-/* the card is a pinch target like the settings panel: it blocks the stage behind it, keeps
-   its size and never drags */
+/* the timetable card is an element of its own (v2.14): a pinch drags it and a second pinch
+   sizes it, and the card never follows the button's own stretch. When it opens it hangs
+   under the button; once it has been moved it stays where it was put */
 const sched = {
-  el: schedEl, name: 'SCHEDULE', x: 0, y: 0, s: 1, rw: 0, rh: 0, open: false,
-  scalable: false, draggable: false,
+  el: schedEl, name: 'TIMETABLE', x: null, y: null, s: 1, rw: 0, rh: 0, open: false,
+  scalable: true, draggable: true, moved: false, bx: null, by: null, bs: null,
 };
 
 function renderSched(){
@@ -934,34 +951,48 @@ function renderSched(){
   if (sched.open) placeSched();
 }
 
-// the card hangs centred under its button, and it is as big as the button is: its scale is the
-// button's own (v2.10), so stretching the button stretches the timetable with it
-function placeSched(){
-  if (!sched.open) return;
-  const g = hud.items.find(it => it.name === 'SCHEDULE');
-  if (!g || g.x == null) return;
-  sched.bx = g.x; sched.by = g.y; sched.bs = g.s;   // where the button was, so the tick can follow it
-  // v2.13: the card is expressed in the icon's own units — --sd is the button's home diameter
-  // (the stylesheet sizes the card in icons), and the card's scale is the button's stretch
-  // from home, so the two grow at exactly the same rate and the card can never outrun it
-  schedEl.style.setProperty('--sd', (g.rw * 2).toFixed(1) + 'px');
-  sched.s = g.s / (g.hs || 1);
-  applyHud(sched);
+// the card's own half-size, read at scale 1 so the size stays the card's and the scale stays
+// what the user set with the two-hand pinch
+function measureSched(){
+  const s = sched.s;
+  if (sched.x == null){ sched.x = 0; sched.y = 0; }
+  sched.s = 1; applyHud(sched);
   const r = boxOf(schedEl);
   sched.rw = Math.max(20, r.width  / 2);
   sched.rh = Math.max(20, r.height / 2);
-  sched.x = g.x;
-  sched.y = g.y + g.rh * g.s + 14 * g.s + sched.rh;   // top edge just under the icon
-  sched.marginX = Math.min(sched.rw, S.w / 2);
-  sched.marginY = Math.min(sched.rh, S.h / 2);
-  applyHud(sched);
-  const m = uiMargins();
-  clampItem(sched, Math.max(sched.marginX, m.mx), Math.max(sched.marginY, m.my));
+  sched.s = s; applyHud(sched);
 }
 
-// the open card follows its button: drag it, throw it or stretch it and the card comes along
-function followSchedBtn(){
+// the card hangs under its button (v2.14: under, never stretched by it — the card keeps its
+// own size). It is clamped to the stage, goes above the button when there is no room below,
+// and gives way to whatever else is on the stage. Once dragged it stays where it was put
+function placeSched(){
   if (!sched.open) return;
+  measureSched();
+  const g = hud.items.find(it => it.name === 'SCHEDULE');
+  if (!g || g.x == null) return;
+  sched.bx = g.x; sched.by = g.y; sched.bs = g.s;   // where the button was, so the tick can follow it
+  if (sched.moved){                                 // the fingers put it somewhere: leave it there
+    const m = marginOf(sched);
+    clampItem(sched, m.mx, m.my);
+    separate(sched);
+    return;
+  }
+  const gap = 14 * g.s, hh = sched.rh * sched.s, m = marginOf(sched);
+  const below = g.y + g.rh * g.s + gap + hh;        // top edge just under the icon
+  const above = g.y - g.rh * g.s - gap - hh;        // and over it, when the stage ends first
+  sched.x = clamp(g.x, m.mx, Math.max(m.mx, S.w - m.mx));
+  sched.y = (below <= S.h - m.my) ? below
+          : (above >= m.my)       ? above
+          :                         S.h - m.my;
+  applyHud(sched);
+  clampItem(sched, m.mx, m.my);
+  separate(sched);
+}
+
+// the open card follows its button until the fingers move the card itself
+function followSchedBtn(){
+  if (!sched.open || sched.moved) return;
   const g = hud.items.find(it => it.name === 'SCHEDULE');
   if (!g || g.x == null) return;
   if (g.x !== sched.bx || g.y !== sched.by || g.s !== sched.bs) placeSched();
@@ -971,7 +1002,7 @@ function toggleSched(){
   sched.open = !sched.open;
   schedEl.classList.toggle('open', sched.open);
   schedBtnEl.classList.toggle('on', sched.open);
-  if (sched.open){ renderSched(); placeSched(); }
+  if (sched.open){ sched.moved = false; renderSched(); placeSched(); }
 }
 
 /* ---------- the app library — two hands draw its rectangle ---------- */
@@ -1136,10 +1167,11 @@ function updateLibrary(live, now){
 function drawLibPreview(){
   const b = libG.box;
   if (!libG.armed || !b || b.w < 24 || b.h < 24) return;
+  // v2.14: no blue — the marquee stays neutral all the way to the library opening
   const big = b.w >= LIB_MIN_W && b.h >= LIB_MIN_H;   // big enough to become the library
   ctx.save();
   roundRectPath(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 4);
-  ctx.fillStyle = big ? 'rgba(10,132,255,.26)' : 'rgba(255,255,255,.12)';
+  ctx.fillStyle = big ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.10)';
   ctx.fill();
   ctx.lineWidth = 1;
   ctx.strokeStyle = big ? 'rgba(255,255,255,.6)' : 'rgba(255,255,255,.32)';
@@ -1607,6 +1639,7 @@ function placeWard(){
     ward.y = fitter.y;
   }
   applyHud(ward);
+  separate(ward);                           // it never lands on top of another element
   measureWard();                            // the tiles are measured at the spot it now sits
 }
 
@@ -1829,7 +1862,8 @@ function boxOf(el){
   return { left:wh - r.bottom, top:r.left, width:r.height, height:r.width };
 }
 
-const SCHED_GAP = 44;      // px between the clock's right edge and the schedule button (v46: 20 sat inside the clock's glow)
+const SCHED_GAP = 94;      // v2.14: px between the clock's right edge and the schedule button
+                           // (44 sat on top of the clock's glow; one element's width more clears it)
 function measureHud(){
   hud.throw = null;               // a coasting item stops when the HUD is laid out afresh
   // put every element back where the stylesheet lays it out before reading, so a flip of the
@@ -1906,18 +1940,73 @@ function resetHud(){
   actionFlash('LAYOUT RESET');
 }
 
+/* ---------- the elements keep out of each other (v2.14) ---------- */
+/* Everything on the stage is a solid box: the button, the mark, the clock, Fitter's column and
+   every open card. An element that is being moved gives way to the others, so nothing can be
+   dragged under something else — and a card never ends up over the button it hangs from */
+function stageBodies(){
+  const out = [];
+  for (const it of hud.items){
+    if (it === fitter && !fitter.open) continue;          // a closed app is not on the stage
+    if (it.x != null) out.push(it);
+  }
+  if (panel.open) out.push(panel);
+  if (sched.open) out.push(sched);
+  if (ward.open)  out.push(ward);
+  if (lib.open)   out.push(lib);
+  return out;
+}
+
+// how far `a` has to move to be clear of `b`: the shallower of the two axes, or null when the
+// two boxes do not touch
+function pushOut(a, b, pad = 0){
+  if (a.x == null || b.x == null) return null;
+  const ax = a.rw * (a.s ?? 1) + pad, ay = a.rh * (a.s ?? 1) + pad;
+  const bx = b.rw * (b.s ?? 1) + pad, by = b.rh * (b.s ?? 1) + pad;
+  const dx = a.x - b.x, dy = a.y - b.y;
+  const ox = ax + bx - Math.abs(dx), oy = ay + by - Math.abs(dy);
+  if (ox <= 0 || oy <= 0) return null;
+  return ox <= oy ? { x: dx < 0 ? -ox : ox, y: 0 } : { x: 0, y: dy < 0 ? -oy : oy };
+}
+
+// nudge an element out of everything else on the stage: it is the one that gives way, the
+// others stay where they are. Three passes settle the case of being squeezed between two
+function separate(it, pad = 0){
+  if (it.x == null || it.y == null) return;
+  // a button never gives way to the card that hangs from it: that card is re-placed under it
+  const skip = it.name === 'SETTINGS' ? panel : it.name === 'SCHEDULE' ? sched : null;
+  for (let pass = 0; pass < 3; pass++){
+    let hit = false;
+    for (const o of stageBodies()){
+      if (o === it || o === skip) continue;
+      const v = pushOut(it, o, pad);
+      if (!v) continue;
+      it.x += v.x; it.y += v.y; hit = true;
+    }
+    if (!hit) break;
+    const m = marginOf(it);
+    it.x = clamp(it.x, m.mx, Math.max(m.mx, S.w - m.mx));
+    it.y = clamp(it.y, m.my, Math.max(m.my, S.h - m.my));
+  }
+  applyHud(it);
+}
+
 function clampHud(){
   const m = uiMargins();
   for (const it of hud.items) clampItem(it, m.mx, m.my);
-  if (panel.open) clampItem(panel, Math.max(panel.marginX, m.mx), Math.max(panel.marginY, m.my));
-  if (ward.open)  clampItem(ward,  Math.max(ward.marginX,  m.mx), Math.max(ward.marginY,  m.my));
-  if (lib.open){ const lm = marginOf(lib); clampItem(lib, lm.mx, lm.my); }
+  if (panel.open){ clampItem(panel, Math.max(panel.marginX, m.mx), Math.max(panel.marginY, m.my));
+                   separate(panel); }
+  if (ward.open){  clampItem(ward,  Math.max(ward.marginX,  m.mx), Math.max(ward.marginY,  m.my));
+                   separate(ward); }
+  if (sched.open){ const sm = marginOf(sched); clampItem(sched, sm.mx, sm.my); separate(sched); }
+  if (lib.open){ const lm = marginOf(lib); clampItem(lib, lm.mx, lm.my); }   // the library stays where the hands drew it
 }
 
 // how far in from the stage edge an item's centre must stay: its own half-size, so the whole
-// item stays on the stage. The library's grows with its scale; the panel carries its own
+// item stays on the stage. The library's, Fitter's and the timetable's grow with their scale;
+// the settings panel carries its own
 function marginOf(it){
-  if (it === lib || it === fitter)
+  if (it === lib || it === fitter || it === sched)
     return { mx: Math.min(it.rw * it.s, S.w / 2), my: Math.min(it.rh * it.s, S.h / 2) };
   const um = uiMargins();
   return { mx: it.marginX ?? um.mx, my: it.marginY ?? um.my };
@@ -2007,7 +2096,7 @@ function hudTargets(){
     out.push({ x: it.x, y: it.y, rw: it.rw * it.s, rh: it.rh * it.s, item: it });
   }
   if (panel.open) out.push({ x: panel.x, y: panel.y, rw: panel.rw, rh: panel.rh, item: panel });
-  if (sched.open) out.push({ x: sched.x, y: sched.y, rw: sched.rw, rh: sched.rh, item: sched });
+  if (sched.open) out.push({ x: sched.x, y: sched.y, rw: sched.rw * sched.s, rh: sched.rh * sched.s, item: sched });
   if (lib.open)   out.push({ x: lib.x,   y: lib.y,   rw: lib.rw * lib.s, rh: lib.rh * lib.s, item: lib });
   if (ward.open)  out.push({ x: ward.x,  y: ward.y,  rw: ward.rw, rh: ward.rh, item: ward });
   return out;
@@ -2052,6 +2141,7 @@ function trackPinchClicks(live, now){
 // a grab starts: the pinch point (or the middle of a fist) holds the point it landed on. One
 // item is moved at a time, and catching an item still coasting stops it where it is
 function startGrab(t, item, p, fist, now){
+  if (item === sched) sched.moved = true;     // the fingers have taken the card: it stays put from here
   hud.grab = {
     idx: t.idx, item, fist: !!fist,
     dx: (item.x ?? p.x) - p.x, dy: (item.y ?? p.y) - p.y,
@@ -2108,6 +2198,7 @@ function updateHud(now, dt){
       it.y = clamp(ty, my, Math.max(my, S.h - my));
       applyHud(it);
       if (panel.open && it.name === 'SETTINGS') placePanel();   // the popup rides the gear
+      separate(it);                                    // and it never slides under another element
       // the item's own travel is the throw: a flick release carries on, a still release does not
       g.hist.push({ x: it.x, y: it.y, t: now });
       while (g.hist.length > 2 && now - g.hist[0].t > THROW_WIN) g.hist.shift();
@@ -2130,6 +2221,7 @@ function updateHud(now, dt){
       it.x = cx; it.y = cy;
       applyHud(it);
       if (panel.open && it.name === 'SETTINGS') placePanel();
+      separate(it);                                   // a coasting item stops at the others
     }
     // a throw that drifts close to the element's own spot is caught and eased home
     if (hud.throw && it.hx != null &&
