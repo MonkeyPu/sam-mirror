@@ -552,7 +552,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v2.24</span></div>
+  <div id="mark">SAM<span id="ver">v2.25</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -661,7 +661,7 @@
 import { FilesetResolver, HandLandmarker, PoseLandmarker }
   from "./vendor/mediapipe/vision_bundle.js";
 
-// v2.24: MediaPipe is vendored in vendor/mediapipe/ — the JS bundle, the wasm and both models
+// MediaPipe is vendored in vendor/mediapipe/ — the JS bundle, the wasm and both models
 // (hand + pose) — so the mirror boots and tracks hands with no internet at all
 const VENDOR     = new URL("./vendor/mediapipe/", document.baseURI).href;
 const WASM_ROOT  = VENDOR + "wasm";
@@ -694,6 +694,7 @@ const state = {
   tracking: true,       // false while the L-flick gesture has switched the hands off
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh, hand:'L'|'R'}
   calib: null,          // { stage:0|1, left:null, right:null, until } while the calibration runs
+  calibDone: false,     // true once the L / R labels have been set for the session
   fps: 0, detectMs: 0, handsSeen: 0,
 };
 let landmarker = null;
@@ -1910,18 +1911,15 @@ const FIST_IN   = 0.34;                        // folded past this = curled (v2.
 const FIST_OUT  = 0.50;                        // stays curled until it opens out past this
 // a flick keeps the item moving: the item's own travel over the last THROW_WIN ms becomes
 // its speed, which friction then slows down to a stop. It stops at the edges, it does not bounce
-const THROW_WIN      = 90;                     // ms of hand travel the throw is measured over
-const THROW_MIN      = 0.18;                   // px/ms — a slower release is a plain drop
-const THROW_MAX      = 6;                      // px/ms — a tracking glitch cannot launch the item
-const FLICK_MIN      = 0.35;                   // px/ms — a flick of the wrist counts as a throw
-const FLICK_GAIN     = 3.2;                    // a flick is amplified: the wrist moves less than the arm
-const SIDE_GAIN      = 1.8;                    // sideways hand: the palm foreshortens, so boost the read
-const THROW_STOP     = 0.03;                   // px/ms — below this the item is at rest
+const THROW_WIN      = 130;                    // ms of travel the throw is measured over
+const THROW_MIN      = 170;                    // px/s — a slower release is a plain drop
+const THROW_MAX      = 5200;                   // px/s — a tracking glitch cannot launch the item
+const THROW_BOOST    = 1.45;                   // a flick carries on faster than the hand moved
 // friction: how quickly a thrown item sheds its speed. The settings panel's three FRIC rows
-// pick a mode — HIGH is the old SAM's value and the most slippery; each step down takes more
-// speed off per ms, so the item stops sooner. THROW_FRICTION is the live number, in px/ms².
-const FRICTION = { HIGH: 0.006, MEDIUM: 0.012, LOW: 0.024 };
-let THROW_FRICTION = FRICTION.HIGH;
+// pick a mode — HIGH is the v46 value and the most slippery; each step down keeps less speed
+// per frame, so the item stops sooner. THROW_FRICTION is the live number.
+const FRICTION = { HIGH: 0.995, MEDIUM: 0.985, LOW: 0.97 };
+let THROW_FRICTION = FRICTION.MEDIUM;           // speed kept each 60 fps frame (mid is the default)
 const THROW_BOUNCE   = 0.55;                   // speed kept when a thrown item hits a screen edge (from the gesture build, v71)
 
 // each item gets a real centre on the stage instead of a CSS corner, so a grab can move it
@@ -2136,8 +2134,6 @@ function updateFist(t){
   const s = dist2(t.pts[0], t.pts[9]) || 1e-6;          // wrist → middle knuckle, the palm's size
   const lim = t.fist ? FIST_OUT : FIST_IN;
   let folded = 0;
-  for (const [tip, mcp] of [[8,5],[12,9],[16,13],[20,17]])
-    if (dist2(t.pts[tip], t.pts[mcp]) / s < lim) folded++;
   // a fully closed fist folds the fingertips right into the palm, so the tip->knuckle
   // distance can drop below the wrist->knuckle span and the ratio goes under FIST_IN.
   // Count a finger as folded when the tip is inside the palm (closer to the wrist than the
@@ -2314,106 +2310,6 @@ function updateCalibration(now){
   actionFlash('CALIBRATED  L / R', 1600);
 }
 
-function handVelocity(t, now){
-  const h = t.hist;
-  if (!h || h.length < 2) return { vx: 0, vy: 0 };
-  const b = h[h.length - 1];
-  let best = { vx: 0, vy: 0 }, bestSp = 0;
-  for (let i = h.length - 2; i >= 0 && b.t - h[i].t <= 90; i--){
-    const dt = b.t - h[i].t;
-    if (dt < 8) continue;
-    const vx = (b.x - h[i].x) / dt, vy = (b.y - h[i].y) / dt;
-    const sp = Math.hypot(vx, vy);
-    if (sp > bestSp){ bestSp = sp; best = { vx, vy }; }
-  }
-  let avg = { vx: 0, vy: 0 };
-  for (let i = h.length - 2; i >= 0 && b.t - h[i].t <= 90; i--){
-    const dt = b.t - h[i].t;
-    if (dt >= 30){ avg = { vx: (b.x - h[i].x) / dt, vy: (b.y - h[i].y) / dt }; break; }
-  }
-  if (Math.hypot(avg.vx, avg.vy) < bestSp * 0.5) best = avg;
-  const p = t.pts;
-  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-  for (const q of p){ if (q.x < minX) minX = q.x; if (q.x > maxX) maxX = q.x;
-                      if (q.y < minY) minY = q.y; if (q.y > maxY) maxY = q.y; }
-  const bw = maxX - minX, bh = maxY - minY;
-  const aspect = Math.min(bw, bh) / (Math.max(bw, bh) || 1e-6);   // ~0.6 upright, ~0.2 edge-on
-  const side = clamp01((0.5 - aspect) / 0.3);
-  const gain = 1 + (SIDE_GAIN - 1) * side;
-  // a fist that twists in place swings the palm point round the wrist, which reads as travel.
-  // The wrist (landmark 0) is the hand's real motion: take the throw from the wrist's own
-  // travel, so a twist is not a flick and a real flick still carries.
-  const w = t.pts[0];
-  let wbest = { vx: 0, vy: 0 }, wbestSp = 0;
-  for (let i = h.length - 2; i >= 0 && b.t - h[i].t <= 90; i--){
-    const dt = b.t - h[i].t;
-    if (dt < 8) continue;
-    const vx = (b.x - h[i].x) / dt, vy = (b.y - h[i].y) / dt;
-    const sp = Math.hypot(vx, vy);
-    if (sp > wbestSp){ wbestSp = sp; wbest = { vx, vy }; }
-  }
-  // fully sideways the palm point is edge-on and barely moves at all, so the wrist is the
-  // only read that carries the flick. When the hand is edge-on, trust the wrist outright.
-  if (side > 0.5 && wbestSp > 0) best = wbest;
-  // the fingers are what actually flick: the fingertips (8,12,16,20) travel furthest and
-  // fastest on a snap. Take the fastest fingertip read too, so a finger flick is not lost
-  // to the palm point sitting still. Use the fingertip's own travel, and only when it is
-  // clearly the dominant motion: a sideways flick also curls the fingers, and that curl
-  // reads as a small upward/backward tip travel that was hijacking the throw.
-  let fbest = { vx: 0, vy: 0 }, fbestSp = 0;
-  for (const tip of [8,12,16,20]){
-    const q = t.pts[tip];
-    for (let i = h.length - 2; i >= 0 && b.t - h[i].t <= 90; i--){
-      const dt = b.t - h[i].t;
-      if (dt < 8) continue;
-      const vx = (q.x - h[i].x) / dt, vy = (q.y - h[i].y) / dt;
-      const sp = Math.hypot(vx, vy);
-      if (sp > fbestSp){ fbestSp = sp; fbest = { vx, vy }; }
-    }
-  }
-  // only trust the fingertip read when it is much faster than the palm/wrist read, so a
-  // finger curl during a sideways flick cannot outvote the hand's real direction.
-  if (fbestSp > bestSp * 1.6) best = fbest;
-  // the flick direction is perpendicular to the thumb->finger line: the thumb and the
-  // fingers pinch the item, and the flick goes across that pinch, not along it. Build the
-  // perpendicular from the thumb tip (4) to the index tip (8) and use it to steer the
-  // throw, keeping the speed the reads above found.
-  {
-    const th = t.pts[4], ix = t.pts[8];
-    const dx = ix.x - th.x, dy = ix.y - th.y, dl = Math.hypot(dx, dy) || 1e-6;
-    const px = -dy / dl, py = dx / dl;                 // perpendicular to the thumb->finger line
-    const sp = Math.hypot(best.vx, best.vy);
-    if (sp > 1e-6){
-      // the thumb->finger line is mirrored between hands: on the left hand the thumb sits on
-      // the other side of the index finger, so the same perpendicular points the opposite
-      // way. Detect the hand from where the thumb is relative to the index finger, and give
-      // each hand its own sign rule.
-      const dot = (best.vx * px + best.vy * py) / sp;
-      // only the LEFT hand has the throw reversed; the right hand keeps the raw direction.
-      const sgn = isRightHand(t) ? (dot >= 0 ? 1 : -1) : (dot >= 0 ? -1 : 1);
-      best = { vx: px * sgn * sp, vy: py * sgn * sp };
-    }
-  }
-  // a fast sideways flick is a wrist snap: the palm point barely moves, the wrist does. Take
-  // the wrist's read when it is the bigger one, and let a fast flick through at full speed.
-  if (wbestSp > bestSp) best = wbest;
-  // a fast flick can outrun the 90 ms window: the hand is already still by the time the
-  // release is read. Keep the fastest read of the last 250 ms as a fallback so a snap is
-  // not lost to the window.
-  if (bestSp < THROW_MIN){
-    let slow = { vx: 0, vy: 0 }, slowSp = 0;
-    for (let i = h.length - 2; i >= 0 && b.t - h[i].t <= 250; i--){
-      const dt = b.t - h[i].t;
-      if (dt < 8) continue;
-      const vx = (b.x - h[i].x) / dt, vy = (b.y - h[i].y) / dt;
-      const sp = Math.hypot(vx, vy);
-      if (sp > slowSp){ slowSp = sp; slow = { vx, vy }; }
-    }
-    if (slowSp > bestSp) best = slow;
-  }
-  return { vx: best.vx * gain, vy: best.vy * gain };
-}
-
 // the hand let go: what the item was doing over its last THROW_WIN ms becomes a throw, and the
 // throw only starts if the item was actually moving — a slow release is a plain drop
 function releaseGrab(){
@@ -2421,11 +2317,14 @@ function releaseGrab(){
   if (!g) return;
   hud.grab = null; hud.size = null; hud.holds.delete(g.idx);
   if (g.item.draggable === false) return;
-  const v = g.lastV || { vx: 0, vy: 0 };
-  let sp = Math.hypot(v.vx, v.vy);
-  if (sp >= FLICK_MIN){ v.vx *= FLICK_GAIN; v.vy *= FLICK_GAIN; sp *= FLICK_GAIN; }
-  if (sp > THROW_MAX){ v.vx *= THROW_MAX / sp; v.vy *= THROW_MAX / sp; sp = THROW_MAX; }
-  if (sp >= THROW_MIN) hud.throw = { item: g.item, vx: v.vx, vy: v.vy };
+  const h = g.hist, a = h[0], b = h[h.length - 1];
+  const secs = (b.t - a.t) / 1000;
+  if (h.length < 2 || secs < 0.02) return;
+  const vx = (b.x - a.x) / secs, vy = (b.y - a.y) / secs;
+  const sp = Math.hypot(vx, vy);
+  if (sp < THROW_MIN) return;
+  const k = Math.min(1, THROW_MAX / (sp * THROW_BOOST));   // a flick too fast for the tracker is capped
+  hud.throw = { item: g.item, vx: vx * k * THROW_BOOST, vy: vy * k * THROW_BOOST };
 }
 
 function updateHud(now, dt){
@@ -2457,12 +2356,10 @@ function updateHud(now, dt){
       it.y = clamp(ty, my, Math.max(my, S.h - my));
       applyHud(it);
       if (panel.open && it.name === 'SETTINGS') placePanel();   // the popup rides the gear
-      // the hand's own travel is the throw: a flick release carries on, a still release does not
-      const hp = g.fist ? palmPoint(hand) : pinchTips(hand);
-      if (!hand.hist) hand.hist = [];
-      hand.hist.push({ x: hp.x, y: hp.y, t: now });
-      while (hand.hist.length > 2 && now - hand.hist[0].t > THROW_WIN) hand.hist.shift();
-      g.lastV = handVelocity(hand, now);
+      separate(it);                                    // and it never slides under another element
+      // the item's own travel is the throw: a flick release carries on, a still release does not
+      g.hist.push({ x: it.x, y: it.y, t: now });
+      while (g.hist.length > 2 && now - g.hist[0].t > THROW_WIN) g.hist.shift();
     }
   }
 
@@ -2470,14 +2367,10 @@ function updateHud(now, dt){
   // it back at THROW_BOUNCE of its speed (the gesture build, v71) instead of stopping it dead
   const th = hud.throw;
   if (th){
-    const it = th.item;
-    const sp = Math.hypot(th.vx, th.vy);
-    if (sp < THROW_STOP){ hud.throw = null; }
-    else {
-    const k = Math.max(0, 1 - THROW_FRICTION * dt / sp);   // friction takes a fixed speed off
+    const it = th.item, k = Math.pow(THROW_FRICTION, dt / 16.7);
     th.vx *= k; th.vy *= k;
     const m = marginOf(it), mx = m.mx, my = m.my;
-    const nx = it.x + th.vx * dt, ny = it.y + th.vy * dt;
+    const nx = it.x + th.vx * dt / 1000, ny = it.y + th.vy * dt / 1000;
     const cx = clamp(nx, mx, Math.max(mx, S.w - mx));
     const cy = clamp(ny, my, Math.max(my, S.h - my));
     if (cx !== nx) th.vx = -th.vx * THROW_BOUNCE;         // the edge bounces the item back
@@ -2486,19 +2379,19 @@ function updateHud(now, dt){
       it.x = cx; it.y = cy;
       applyHud(it);
       if (panel.open && it.name === 'SETTINGS') placePanel();
+      separate(it);                                   // a coasting item stops at the others
     }
     // a throw that drifts close to the element's own spot is caught and eased home
     if (hud.throw && it.hx != null &&
         Math.hypot(it.x - it.hx, it.y - it.hy) <= THROW_SNAP) glideHome(it, GLIDE_SNAP);
-    if (hud.throw && Math.hypot(th.vx, th.vy) < THROW_STOP) hud.throw = null;
-    }
+    if (hud.throw && Math.hypot(th.vx, th.vy) < THROW_MIN) hud.throw = null;
   }
 
   const targets = hudTargets();
 
-  // every other hand: a pinch on an element presses it; keep the pinch closed on that
-  // element and the press turns into a drag of it. A whole fist grabs the element under the
-  // palm the moment it closes — no hold, and a fist never presses anything
+  // every other hand: a pinch on an element presses it; move that closed pinch and it grabs the
+  // element at once — no hold to wait out. A whole fist grabs the element under the
+  // palm the moment it closes — no movement needed, and a fist never presses anything
   for (const t of live){
     if (hud.grab && t.idx === hud.grab.idx) continue;
     if (hud.size && t.idx === hud.size.idx) continue;       // that hand is sizing a held item
@@ -2519,11 +2412,13 @@ function updateHud(now, dt){
       if (r > GRAB_OFF){                                    // opened out: the press is over
         if (h.item.pressOnRelease) firePress(h.item, t, now);
         hud.holds.delete(t.idx);
-      } else if (!hud.grab && now - h.since >= (h.item.holdMs ?? HOLD_MS) && h.item.draggable !== false){
+      } else if (!hud.grab && h.item.draggable !== false){
+        // the pinch has moved off the spot it landed on: that is a drag, at once — no hold to
+        // wait out. The grab keeps the landing point, so the element moves exactly with the fingers
+        // past the slop, the grab starts at the pinch's current point, so the element does not
+        // jump by the distance it took to get there
         const p = pinchTips(t);
-        // the fingers have to still be on the element for the press to become a drag
-        if (!inBox(h.item, p.a, PRESS_PAD) || !inBox(h.item, p.b, PRESS_PAD)) continue;
-        startGrab(t, h.item, p, false, now);
+        if (Math.hypot(p.x - h.p0.x, p.y - h.p0.y) > DRAG_SLOP) startGrab(t, h.item, p, false, now);
       }
       continue;
     }
@@ -2534,7 +2429,7 @@ function updateHud(now, dt){
     if (!hit) continue;                                     // pinched empty stage: nothing
     // remember where on the element the fingers landed, so the drag keeps that point
     // under the pinch instead of floating the element somewhere near the hand
-    hud.holds.set(t.idx, { item: hit, since: now });
+    hud.holds.set(t.idx, { item: hit, p0: p });
     if (!hit.pressOnRelease) firePress(hit, t, now);        // pinch = press, right away
   }
 }
@@ -2879,8 +2774,6 @@ function updateHands(res, now){
     }
     const cat = handed[i]?.[0];
     track.score = cat?.score ?? 0;
-    // the calibrated label rides the track (matched by wrist position), so a twist cannot
-    // change it; a new track starts unlabelled until calibration or the geometric test.
     track.fingers = fingersUp(track.pts);
     track.count   = track.fingers.reduce((n, v) => n + (v ? 1 : 0), 0);
     updateFist(track);                            // whole fist = an instant grab
