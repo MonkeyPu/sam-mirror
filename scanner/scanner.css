@@ -1,4 +1,4 @@
-/* SAM — Scanner app · card, scanning window and controls (stage 1)
+/* SAM — Scanner app · the whole screen (stage 1–6)
    Loaded from index.html after the main stylesheet so it reads SAM's own tokens:
    --glass, --hair, --label/2/3, --ink, --blue, --lime, --ease, --sw, --sh.
    No rule here touches anything outside #scan and its own library tile. */
@@ -6,23 +6,19 @@
 /* the tile in the app library: cyan, the scanner's own colour */
 #libapps #app-scanner svg{color:var(--ink)}
 
+/* the app runs on the whole mirror — it is not a window on the stage */
 #scan{
-  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  display:none;flex-direction:column;gap:12px;
-  width:clamp(280px,calc(var(--sw) * .82),820px);
-  height:min(calc(var(--sh) * .88),700px);
-  padding:16px;border-radius:30px;
-  background:rgba(28,28,30,.72);border:.5px solid var(--hair);
-  box-shadow:0 26px 70px rgba(0,0,0,.6),inset 0 .5px 0 rgba(255,255,255,.08);
-  -webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);
-  color:var(--label);letter-spacing:-.01em;text-align:left;
-  font-size:clamp(12px,calc(var(--sw) * .0155),16px);line-height:1.25;
+  position:absolute; inset:0; z-index:3;
+  display:none; flex-direction:column; gap:12px;
+  padding:calc(env(safe-area-inset-top, 0px) + 16px) 20px 18px;
+  background:#000; color:var(--label); letter-spacing:-.01em; text-align:left;
+  font-size:clamp(13px,calc(var(--sw) * .018),19px); line-height:1.25;
 }
 #scan.open{display:flex;animation:libIn .22s var(--ease)}
 
 /* header */
 #scan .sc-top{display:flex;align-items:center;gap:10px;flex:none}
-#scan .sc-title{font-size:1.24em;font-weight:700;letter-spacing:-.022em}
+#scan .sc-title{font-size:1.2em;font-weight:700;letter-spacing:-.022em}
 #scan .sc-pill{margin-left:auto;padding:.4em .85em;border-radius:99px;font-size:.72em;
   font-weight:600;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;
   background:rgba(118,118,128,.3);color:var(--label2);
@@ -37,37 +33,58 @@
   box-shadow:0 2px 12px rgba(0,0,0,.3),inset 0 .5px 0 rgba(255,255,255,.14)}
 #scan .sc-round svg{width:1.1em;height:1.1em;display:block}
 
-/* the live feed, with the scanning window cut into it */
-#scan .sc-view{position:relative;flex:1 1 auto;min-height:0;border-radius:20px;overflow:hidden;
+/* the live feed fills the screen. The camera's own picture is UNFLIPPED — it is what detect,
+   capture and COLMAP read — and it is flipped here, on the way to the glass, so the mirror
+   behaves like a mirror */
+#scan .sc-view{position:relative;flex:1 1 auto;min-height:0;border-radius:22px;overflow:hidden;
   background:#000;touch-action:none}
 #scan .sc-view video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
-  display:block;background:#000}
+  display:block;background:#000;transform:scaleX(-1)}
+#scan .sc-view.model video{visibility:hidden}
 
-/* the central scanning area: a rounded window, everything outside it dimmed, cyan corner marks */
-#scan .sc-area{position:absolute;left:50%;top:50%;width:66%;height:66%;
-  transform:translate(-50%,-50%);border-radius:18px;
-  border:1.5px solid rgba(255,255,255,.92);
-  box-shadow:0 0 0 200vmax rgba(0,0,0,.42),inset 0 0 40px rgba(0,0,0,.22);
-  pointer-events:none}
-#scan .sc-area i{position:absolute;width:19px;height:19px;border:3px solid var(--ink);
-  box-shadow:0 0 6px rgba(0,0,0,.55)}
-#scan .sc-area i.c1{left:-2px;top:-2px;border-right:none;border-bottom:none;border-radius:7px 0 0 0}
-#scan .sc-area i.c2{right:-2px;top:-2px;border-left:none;border-bottom:none;border-radius:0 7px 0 0}
-#scan .sc-area i.c3{right:-2px;bottom:-2px;border-left:none;border-top:none;border-radius:0 0 7px 0}
-#scan .sc-area i.c4{left:-2px;bottom:-2px;border-right:none;border-top:none;border-radius:0 0 0 7px}
-
-/* the centre of the window: where the object has to sit */
-#scan .sc-reticle{position:absolute;left:50%;top:50%;width:38px;height:38px;
-  transform:translate(-50%,-50%);pointer-events:none;opacity:.6}
-#scan .sc-reticle::before,#scan .sc-reticle::after{content:'';position:absolute;
-  background:rgba(255,255,255,.9);box-shadow:0 0 4px rgba(0,0,0,.6)}
-#scan .sc-reticle::before{left:50%;top:0;width:1.5px;height:100%;transform:translateX(-50%)}
-#scan .sc-reticle::after{top:50%;left:0;height:1.5px;width:100%;transform:translateY(-50%)}
-
-/* the object's boundary — stage 2 fills it in, nothing draws it yet */
-#scan .sc-box{position:absolute;border:1.5px solid var(--ink);border-radius:10px;
-  box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 18px rgba(100,210,255,.45);pointer-events:none}
+/* the outline around the object that is selected. Everything outside it dims, which is what
+   makes the choice obvious, and the corners mark the box the way SAM marks a pinch target */
+#scan .sc-box{position:absolute;border:2px solid var(--ink);border-radius:14px;
+  box-shadow:0 0 0 200vmax rgba(0,0,0,.5),0 0 22px rgba(105,242,255,.55),
+             inset 0 0 22px rgba(105,242,255,.18);
+  pointer-events:none;transition:border-color .18s var(--ease),box-shadow .25s var(--ease)}
 #scan .sc-box[hidden]{display:none}
+#scan .sc-box i{position:absolute;width:16px;height:16px;border:3px solid var(--ink);opacity:.95}
+#scan .sc-box i.c1{left:-3px;top:-3px;border-right:none;border-bottom:none;border-radius:7px 0 0 0}
+#scan .sc-box i.c2{right:-3px;top:-3px;border-left:none;border-bottom:none;border-radius:0 7px 0 0}
+#scan .sc-box i.c3{right:-3px;bottom:-3px;border-left:none;border-top:none;border-radius:0 0 7px 0}
+#scan .sc-box i.c4{left:-3px;bottom:-3px;border-right:none;border-top:none;border-radius:0 0 0 7px}
+/* locked: the object has held for three seconds and the scan has started */
+#scan .sc-box.lock{border-color:#30D158;box-shadow:0 0 26px rgba(48,209,88,.55),
+  inset 0 0 22px rgba(48,209,88,.16)}
+#scan .sc-box.lock i{border-color:#30D158}
+
+/* the model viewer */
+#scan .sc-vhost{position:absolute;inset:0}
+#scan .sc-vhost[hidden]{display:none}
+#scan .sc-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+/* the saved scans */
+#scan .sc-lib{position:absolute;inset:0;padding:14px;display:flex;flex-direction:column;gap:10px;
+  background:rgba(10,10,12,.9);
+  -webkit-backdrop-filter:blur(26px) saturate(1.6);backdrop-filter:blur(26px) saturate(1.6)}
+#scan .sc-lib[hidden]{display:none}
+#scan .sc-libhead{flex:none;font-size:.78em;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--label2)}
+#scan .sc-liblist{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#scan .sc-libempty{font-size:.86em;color:var(--label2);padding:8px 2px}
+#scan .sc-row{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:16px;
+  background:rgba(118,118,128,.22);border:.5px solid var(--hair)}
+#scan .sc-thumb{width:56px;height:56px;flex:none;border-radius:12px;overflow:hidden;background:#111}
+#scan .sc-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+#scan .sc-rowtxt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
+#scan .sc-rowtxt b{font-size:.92em;font-weight:600;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+#scan .sc-rowtxt span{font-size:.74em;color:var(--label2);white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+#scan .sc-del{width:2em;height:2em;flex:none;border-radius:50%;border:none;padding:0;
+  font:inherit;color:#fff;background:rgba(255,69,58,.35)}
+#scan .sc-del:active{background:rgba(255,69,58,.6)}
 
 /* progress */
 #scan .sc-prog{flex:none;height:6px;border-radius:99px;background:rgba(255,255,255,.12);
@@ -80,11 +97,11 @@
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #scan .sc-note.bad{color:#FF6961;white-space:normal;line-height:1.35}
 
-/* controls */
+/* controls — every one of these is a pinch target */
 #scan .sc-ctl{flex:none;display:flex;align-items:center;gap:10px}
 #scan .sc-btn{font:inherit;font-size:.94em;font-weight:600;letter-spacing:-.01em;color:#fff;
   padding:.72em 1.15em;border-radius:15px;border:none;white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis;max-width:52%;
+  overflow:hidden;text-overflow:ellipsis;max-width:46%;
   background:rgba(118,118,128,.32);
   -webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);
   box-shadow:0 2px 12px rgba(0,0,0,.3),inset 0 .5px 0 rgba(255,255,255,.14);
