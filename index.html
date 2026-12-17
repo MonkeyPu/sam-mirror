@@ -557,7 +557,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v2.26</span></div>
+  <div id="mark">SAM<span id="ver">v2.27</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -2783,6 +2783,48 @@ function trackFlick(now){
   }
 }
 
+/* ---------- v2.27: the settings scroll — index + middle extend = down, contract = up ------
+   How far the two fingertips reach from the wrist, in palm lengths: straight out about twice
+   the wrist→knuckle length, folded about half of that. A quick rise (the fingers snap out)
+   scrolls the list down, a quick fall (they snap back in) scrolls it up. Read only while the
+   panel is open, one step per SCROLL_LOCK; the pinch still presses. */
+const SCROLL_WIN  = 260;   // ms the reach of one hand is watched over
+const SCROLL_JUMP = 0.32;  // palm lengths of reach change that make a flick
+const SCROLL_STEP = 0.42;  // share of the visible list one flick moves
+const SCROLL_LOCK = 320;   // ms after a step before the next flick is read
+const scrollG = { lockUntil: 0 };
+
+// the reach of index + middle, in the hand's own palm length
+function fingerReach(t){
+  const s = dist2(t.pts[0], t.pts[9]) || 1e-6;
+  return (dist2(t.pts[0], t.pts[8]) + dist2(t.pts[0], t.pts[12])) / (2 * s);
+}
+
+function trackScroll(now){
+  if (!panel.open){                          // only the settings list scrolls
+    for (const t of state.hands) t.reachHist = null;
+    scrollG.lockUntil = 0;
+    return;
+  }
+  for (const t of state.hands){
+    if (!t.fresh){ t.reachHist = null; continue; }
+    const v = fingerReach(t);
+    const h = t.reachHist || (t.reachHist = []);
+    h.push({ t: now, v });
+    while (h.length && now - h[0].t > SCROLL_WIN) h.shift();
+    if (now < scrollG.lockUntil || h.length < 2) continue;
+    let lo = v, hi = v;
+    for (const e of h){ if (e.v < lo) lo = e.v; if (e.v > hi) hi = e.v; }
+    const out = v - lo >= SCROLL_JUMP, back = hi - v >= SCROLL_JUMP;   // which way it went
+    const dir = (out && !back) ? 1 : (back && !out) ? -1 : 0;          // 1 = down the list
+    if (!dir) continue;
+    listEl.scrollTop += dir * listEl.clientHeight * SCROLL_STEP;
+    scrollG.lockUntil = now + SCROLL_LOCK;
+    h.length = 0;                            // a fresh read after the lock
+    break;
+  }
+}
+
 function updateHands(res, now){
   const seen = res?.landmarks || [];
   const handed = res?.handednesses || res?.handedness || [];
@@ -3185,6 +3227,7 @@ function tick(now){
     state.detectMs = performance.now() - t0;
   }
   trackFlick(now);                // both hands L then flicked outwards = hands off / on
+  trackScroll(now);               // index + middle out / in while SETTINGS is open = scroll it
   followSchedBtn();               // the timetable card keeps up with its button
 
   // Fitter's pose model runs only while Fitter is on the stage
