@@ -1,8 +1,9 @@
 # SAM — Scanner
 
 Turns the mirror's camera into a 3D scanner: hold an object in front of the mirror, keep it
-still for three seconds, turn it once, and get a real textured mesh back. It runs on the whole
-stage — no window — and every control is a pinch target, like the rest of SAM.
+still for three seconds, turn it once, and get a real textured mesh back. It has no window of
+its own — the mirror stays on the glass and only its buttons, its status, the outline and its
+two cards float over it — and every control is a pinch target, like the rest of SAM.
 
 ```
 scanner/

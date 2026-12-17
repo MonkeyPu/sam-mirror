@@ -1,113 +1,146 @@
-/* SAM — Scanner app · the whole screen (stage 1–6)
+/* SAM — Scanner app · floating controls on the mirror (stages 1–6)
    Loaded from index.html after the main stylesheet so it reads SAM's own tokens:
    --glass, --hair, --label/2/3, --ink, --blue, --lime, --ease, --sw, --sh.
-   No rule here touches anything outside #scan and its own library tile. */
+   The scanner has no window of its own: the mirror stays on the glass and only its buttons, its
+   status, the outline and its two cards float over it. No rule here touches anything outside
+   #scan and its own library tile. */
 
 /* the tile in the app library: cyan, the scanner's own colour */
 #libapps #app-scanner svg{color:var(--ink)}
 
-/* the app runs on the whole mirror — it is not a window on the stage */
+/* the layer itself never takes a pointer — only its buttons and its two cards do, so the mirror
+   underneath stays the mirror. Everything sits inside the 12 % UI_INSET the HUD keeps clear,
+   which is where a hand can actually reach */
 #scan{
-  position:absolute; inset:0; z-index:3;
-  display:none; flex-direction:column; gap:12px;
-  padding:calc(env(safe-area-inset-top, 0px) + 16px) 20px 18px;
-  background:#000; color:var(--label); letter-spacing:-.01em; text-align:left;
+  position:absolute; inset:0; z-index:3; display:none; pointer-events:none;
+  color:var(--label); letter-spacing:-.01em; text-align:left;
   font-size:clamp(13px,calc(var(--sw) * .018),19px); line-height:1.25;
 }
-#scan.open{display:flex;animation:libIn .22s var(--ease)}
+#scan.open{display:block}
 
-/* header */
-#scan .sc-top{display:flex;align-items:center;gap:10px;flex:none}
-#scan .sc-title{font-size:1.2em;font-weight:700;letter-spacing:-.022em}
-#scan .sc-pill{margin-left:auto;padding:.4em .85em;border-radius:99px;font-size:.72em;
-  font-weight:600;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;
-  background:rgba(118,118,128,.3);color:var(--label2);
-  transition:background .2s var(--ease),color .2s var(--ease)}
-#scan .sc-pill.busy{background:rgba(10,132,255,.22);color:#64D2FF}
-#scan .sc-pill.ok{background:rgba(48,209,88,.2);color:#30D158}
-#scan .sc-pill.err{background:rgba(255,69,58,.22);color:#FF6961}
-#scan .sc-round{width:2.1em;height:2.1em;flex:none;border-radius:50%;display:grid;
-  place-items:center;padding:0;color:#fff;background:rgba(118,118,128,.32);
-  border:.5px solid rgba(255,255,255,.18);
-  -webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);
-  box-shadow:0 2px 12px rgba(0,0,0,.3),inset 0 .5px 0 rgba(255,255,255,.14)}
+/* the buttons, in a column down the right, just under the gear */
+#scan .sc-ctl{
+  position:absolute; right:calc(var(--sw) * .12 + 6px); top:calc(var(--sh) * .12 + 96px);
+  display:flex; flex-direction:column; align-items:flex-end; gap:10px;
+  width:min(30%, 260px);
+}
+#scan .sc-ctl button{pointer-events:auto; font-family:inherit}
+#scan .sc-round{
+  width:clamp(40px,calc(var(--sw) * .042),56px); aspect-ratio:1; flex:none; border-radius:50%;
+  display:grid; place-items:center; padding:0; color:var(--ink);
+  background:rgba(0,0,0,.75); border:1.5px solid rgba(105,242,255,.9);
+  box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 18px rgba(105,242,255,.35),
+             inset 0 0 14px rgba(105,242,255,.1);
+}
 #scan .sc-round svg{width:1.1em;height:1.1em;display:block}
-
-/* the live feed fills the screen. The camera's own picture is UNFLIPPED — it is what detect,
-   capture and COLMAP read — and it is flipped here, on the way to the glass, so the mirror
-   behaves like a mirror */
-#scan .sc-view{position:relative;flex:1 1 auto;min-height:0;border-radius:22px;overflow:hidden;
-  background:#000;touch-action:none}
-#scan .sc-view video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
-  display:block;background:#000;transform:scaleX(-1)}
-#scan .sc-view.model video{visibility:hidden}
-
-/* the outline around the object that is selected. Everything outside it dims, which is what
-   makes the choice obvious, and the corners mark the box the way SAM marks a pinch target */
-#scan .sc-box{position:absolute;border:2px solid var(--ink);border-radius:14px;
-  box-shadow:0 0 0 200vmax rgba(0,0,0,.5),0 0 22px rgba(105,242,255,.55),
-             inset 0 0 22px rgba(105,242,255,.18);
-  pointer-events:none;transition:border-color .18s var(--ease),box-shadow .25s var(--ease)}
-#scan .sc-box[hidden]{display:none}
-#scan .sc-box i{position:absolute;width:16px;height:16px;border:3px solid var(--ink);opacity:.95}
-#scan .sc-box i.c1{left:-3px;top:-3px;border-right:none;border-bottom:none;border-radius:7px 0 0 0}
-#scan .sc-box i.c2{right:-3px;top:-3px;border-left:none;border-bottom:none;border-radius:0 7px 0 0}
-#scan .sc-box i.c3{right:-3px;bottom:-3px;border-left:none;border-top:none;border-radius:0 0 7px 0}
-#scan .sc-box i.c4{left:-3px;bottom:-3px;border-right:none;border-top:none;border-radius:0 0 0 7px}
-/* locked: the object has held for three seconds and the scan has started */
-#scan .sc-box.lock{border-color:#30D158;box-shadow:0 0 26px rgba(48,209,88,.55),
-  inset 0 0 22px rgba(48,209,88,.16)}
-#scan .sc-box.lock i{border-color:#30D158}
-
-/* the model viewer */
-#scan .sc-vhost{position:absolute;inset:0}
-#scan .sc-vhost[hidden]{display:none}
-#scan .sc-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-
-/* the saved scans */
-#scan .sc-lib{position:absolute;inset:0;padding:14px;display:flex;flex-direction:column;gap:10px;
-  background:rgba(10,10,12,.9);
-  -webkit-backdrop-filter:blur(26px) saturate(1.6);backdrop-filter:blur(26px) saturate(1.6)}
-#scan .sc-lib[hidden]{display:none}
-#scan .sc-libhead{flex:none;font-size:.78em;letter-spacing:.2em;text-transform:uppercase;
-  color:var(--label2)}
-#scan .sc-liblist{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px}
-#scan .sc-libempty{font-size:.86em;color:var(--label2);padding:8px 2px}
-#scan .sc-row{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:16px;
-  background:rgba(118,118,128,.22);border:.5px solid var(--hair)}
-#scan .sc-thumb{width:56px;height:56px;flex:none;border-radius:12px;overflow:hidden;background:#111}
-#scan .sc-thumb img{width:100%;height:100%;object-fit:cover;display:block}
-#scan .sc-rowtxt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
-#scan .sc-rowtxt b{font-size:.92em;font-weight:600;white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis}
-#scan .sc-rowtxt span{font-size:.74em;color:var(--label2);white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis}
-#scan .sc-del{width:2em;height:2em;flex:none;border-radius:50%;border:none;padding:0;
-  font:inherit;color:#fff;background:rgba(255,69,58,.35)}
-#scan .sc-del:active{background:rgba(255,69,58,.6)}
-
-/* progress */
-#scan .sc-prog{flex:none;height:6px;border-radius:99px;background:rgba(255,255,255,.12);
-  overflow:hidden}
-#scan .sc-prog i{display:block;height:100%;width:0;border-radius:99px;background:var(--ink);
-  transition:width .25s var(--ease)}
-#scan .sc-foot{flex:none;display:flex;align-items:baseline;gap:10px;min-height:1.2em}
-#scan .sc-pct{flex:none;font-size:.85em;font-weight:600;font-variant-numeric:tabular-nums}
-#scan .sc-note{flex:1 1 auto;min-width:0;font-size:.78em;color:var(--label2);
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#scan .sc-note.bad{color:#FF6961;white-space:normal;line-height:1.35}
-
-/* controls — every one of these is a pinch target */
-#scan .sc-ctl{flex:none;display:flex;align-items:center;gap:10px}
-#scan .sc-btn{font:inherit;font-size:.94em;font-weight:600;letter-spacing:-.01em;color:#fff;
-  padding:.72em 1.15em;border-radius:15px;border:none;white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis;max-width:46%;
+#scan .sc-btn{font:inherit; font-size:.94em; font-weight:600; letter-spacing:-.01em; color:#fff;
+  padding:.72em 1.15em; border-radius:15px; border:none; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; max-width:100%;
   background:rgba(118,118,128,.32);
-  -webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);
-  box-shadow:0 2px 12px rgba(0,0,0,.3),inset 0 .5px 0 rgba(255,255,255,.14);
+  -webkit-backdrop-filter:blur(22px) saturate(1.8); backdrop-filter:blur(22px) saturate(1.8);
+  box-shadow:0 2px 12px rgba(0,0,0,.3), inset 0 .5px 0 rgba(255,255,255,.14);
   transition:background .2s var(--ease)}
 #scan .sc-btn:active{background:rgba(118,118,128,.52)}
 #scan .sc-btn[hidden]{display:none}
-#scan .sc-go{flex:none;max-width:50%;background:var(--blue);box-shadow:0 4px 20px rgba(10,132,255,.45)}
-#scan .sc-go:disabled{background:rgba(118,118,128,.32);color:var(--label3);
-  box-shadow:none;filter:none}
+#scan .sc-go{background:var(--blue); box-shadow:0 4px 20px rgba(10,132,255,.45)}
+#scan .sc-go:disabled{background:rgba(118,118,128,.32); color:var(--label3);
+  box-shadow:none; filter:none}
+
+/* the status, floating in the bottom-left of the same reachable area */
+#scan .sc-stat{
+  position:absolute; left:calc(var(--sw) * .12 + 6px); bottom:calc(var(--sh) * .12 + 8px);
+  display:flex; flex-direction:column; align-items:flex-start; gap:8px;
+  width:min(44%, 420px);
+}
+#scan .sc-pill{padding:.4em .85em; border-radius:99px; font-size:.72em;
+  font-weight:600; letter-spacing:.05em; text-transform:uppercase; white-space:nowrap;
+  background:rgba(118,118,128,.3); color:var(--label2);
+  -webkit-backdrop-filter:blur(22px) saturate(1.8); backdrop-filter:blur(22px) saturate(1.8);
+  transition:background .2s var(--ease), color .2s var(--ease)}
+#scan .sc-pill.busy{background:rgba(10,132,255,.22); color:#64D2FF}
+#scan .sc-pill.ok{background:rgba(48,209,88,.2); color:#30D158}
+#scan .sc-pill.err{background:rgba(255,69,58,.22); color:#FF6961}
+#scan .sc-prog{width:100%; height:6px; border-radius:99px; background:rgba(255,255,255,.12);
+  overflow:hidden}
+#scan .sc-prog i{display:block; height:100%; width:0; border-radius:99px; background:var(--ink);
+  transition:width .25s var(--ease)}
+#scan .sc-foot{display:flex; align-items:baseline; gap:10px; width:100%; min-height:1.2em}
+#scan .sc-pct{flex:none; font-size:.85em; font-weight:600; font-variant-numeric:tabular-nums}
+#scan .sc-note{flex:1 1 auto; min-width:0; font-size:.78em; color:var(--label2);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+#scan .sc-note.bad{color:#FF6961; white-space:normal; line-height:1.35}
+
+/* the outline around the object that is selected. Everything outside it dims, which is what
+   makes the choice obvious, and the corners mark the box the way SAM marks a pinch target.
+   It is placed in the stage's own coordinates, so it lands on the object in the glass whether
+   the picture is the mirror's own feed or a camera the scanner opened */
+#scan .sc-box{position:absolute; border:2px solid var(--ink); border-radius:14px;
+  box-shadow:0 0 0 200vmax rgba(0,0,0,.5), 0 0 22px rgba(105,242,255,.55),
+             inset 0 0 22px rgba(105,242,255,.18);
+  pointer-events:none;
+  transition:border-color .18s var(--ease), box-shadow .25s var(--ease)}
+#scan .sc-box[hidden]{display:none}
+#scan .sc-box i{position:absolute; width:16px; height:16px; border:3px solid var(--ink); opacity:.95}
+#scan .sc-box i.c1{left:-3px; top:-3px; border-right:none; border-bottom:none; border-radius:7px 0 0 0}
+#scan .sc-box i.c2{right:-3px; top:-3px; border-left:none; border-bottom:none; border-radius:0 7px 0 0}
+#scan .sc-box i.c3{right:-3px; bottom:-3px; border-left:none; border-top:none; border-radius:0 0 7px 0}
+#scan .sc-box i.c4{left:-3px; bottom:-3px; border-right:none; border-top:none; border-radius:0 0 0 7px}
+/* locked: the object has held for three seconds and the scan has started */
+#scan .sc-box.lock{border-color:#30D158; box-shadow:0 0 26px rgba(48,209,88,.55),
+  inset 0 0 22px rgba(48,209,88,.16)}
+#scan .sc-box.lock i{border-color:#30D158}
+
+/* a camera of its own — the CAM button picked one that is not the mirror's. SAM's feed cannot
+   show it, so the scanner hangs its own viewfinder card in the middle of the glass (a card, not
+   a window: the mirror stays where it is around it) */
+#scan .sc-view{
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:min(56%, 620px); height:min(66%, 520px);
+  display:none; overflow:hidden; border-radius:24px; background:#000;
+  border:1.5px solid rgba(105,242,255,.85);
+  box-shadow:0 0 0 3px rgba(0,0,0,.85), 0 0 34px rgba(105,242,255,.28);
+}
+#scan.own .sc-view{display:block}
+#scan.own .sc-view.model{display:none}
+#scan .sc-view video{position:absolute; inset:0; width:100%; height:100%; object-fit:contain;
+  display:block; background:#000; transform:scaleX(-1)}
+
+/* the model viewer — the same floating card, the mesh turning inside it */
+#scan .sc-vhost{
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:min(56%, 620px); height:min(66%, 520px); overflow:hidden; border-radius:24px;
+  background:#000; border:1.5px solid rgba(105,242,255,.85);
+  box-shadow:0 0 0 3px rgba(0,0,0,.85), 0 0 34px rgba(105,242,255,.28);
+  pointer-events:auto;
+}
+#scan .sc-vhost[hidden]{display:none}
+#scan .sc-canvas{position:absolute; inset:0; width:100%; height:100%; display:block}
+
+/* the saved scans — a glass card the way SAM's own cards are */
+#scan .sc-lib{
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:min(66%, 640px); max-height:min(78%, 560px); padding:14px;
+  display:flex; flex-direction:column; gap:10px; border-radius:26px;
+  background:rgba(0,0,0,.82); border:1.5px solid rgba(105,242,255,.85);
+  box-shadow:0 0 0 3px rgba(0,0,0,.85), 0 0 34px rgba(105,242,255,.28),
+             inset 0 0 30px rgba(105,242,255,.07);
+  -webkit-backdrop-filter:blur(7px) saturate(1.2); backdrop-filter:blur(7px) saturate(1.2);
+  pointer-events:auto;
+}
+#scan .sc-lib[hidden]{display:none}
+#scan .sc-libhead{flex:none; font-size:.78em; letter-spacing:.2em; text-transform:uppercase;
+  color:var(--label2)}
+#scan .sc-liblist{flex:1 1 auto; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:8px}
+#scan .sc-libempty{font-size:.86em; color:var(--label2); padding:8px 2px}
+#scan .sc-row{display:flex; align-items:center; gap:12px; padding:9px 12px; border-radius:16px;
+  background:rgba(118,118,128,.22); border:.5px solid var(--hair)}
+#scan .sc-thumb{width:56px; height:56px; flex:none; border-radius:12px; overflow:hidden; background:#111}
+#scan .sc-thumb img{width:100%; height:100%; object-fit:cover; display:block}
+#scan .sc-rowtxt{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:3px}
+#scan .sc-rowtxt b{font-size:.92em; font-weight:600; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis}
+#scan .sc-rowtxt span{font-size:.74em; color:var(--label2); white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis}
+#scan .sc-del{width:2em; height:2em; flex:none; border-radius:50%; border:none; padding:0;
+  font:inherit; color:#fff; background:rgba(255,69,58,.35)}
+#scan .sc-del:active{background:rgba(255,69,58,.6)}

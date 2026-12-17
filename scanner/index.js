@@ -40,40 +40,41 @@ export function createScanner(opts = {}){
     return { left: r.left, top: r.top, width: r.width, height: r.height }; });
   const flash = opts.flash || (() => {});
   const mirrorStream = opts.mirrorStream || (() => null);
+  const mirrorVideo  = opts.videoEl || null;      // SAM's own feed, already on the glass
+  const project      = opts.project || null;      // frame coords -> stage pixels, as the hands do
   if (!stage) throw new Error('createScanner needs the #stage element');
 
-  /* ---------- the app's own screen (it covers the stage: no window) ---------- */
+  /* ---------- the floating layer on the mirror (no window of its own) ---------- */
   const el = document.createElement('div');
   el.id = 'scan';
   el.innerHTML = `
-    <div class="sc-top">
-      <span class="sc-title">Scanner</span>
+    <div class="sc-view" data-sc="view">
+      <video data-sc="video" playsinline muted autoplay></video>
+    </div>
+    <div class="sc-box" data-sc="box" hidden>
+      <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
+    </div>
+    <div class="sc-vhost" data-sc="vhost" hidden></div>
+    <div class="sc-lib" data-sc="lib" hidden>
+      <div class="sc-libhead">Saved scans</div>
+      <div class="sc-liblist" data-sc="liblist"></div>
+    </div>
+    <div class="sc-stat">
       <span class="sc-pill" data-sc="pill">starting camera…</span>
+      <div class="sc-prog"><i data-sc="bar"></i></div>
+      <div class="sc-foot">
+        <span class="sc-pct" data-sc="pct">0%</span>
+        <span class="sc-note" data-sc="note"></span>
+      </div>
+    </div>
+    <div class="sc-ctl">
       <button class="sc-round" data-sc="close" title="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
              stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
-    </div>
-    <div class="sc-view" data-sc="view">
-      <video data-sc="video" playsinline muted autoplay></video>
-      <div class="sc-box" data-sc="box" hidden>
-        <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
-      </div>
-      <div class="sc-vhost" data-sc="vhost" hidden></div>
-      <div class="sc-lib" data-sc="lib" hidden>
-        <div class="sc-libhead">Saved scans</div>
-        <div class="sc-liblist" data-sc="liblist"></div>
-      </div>
-    </div>
-    <div class="sc-prog"><i data-sc="bar"></i></div>
-    <div class="sc-foot">
-      <span class="sc-pct" data-sc="pct">0%</span>
-      <span class="sc-note" data-sc="note"></span>
-    </div>
-    <div class="sc-ctl">
+      <button class="sc-btn" data-sc="cam" hidden>Camera</button>
       <button class="sc-btn sc-go" data-sc="go" hidden>Finish scanning</button>
       <button class="sc-btn" data-sc="again" hidden>New scan</button>
-      <button class="sc-btn" data-sc="cam" hidden>Camera</button>
       <button class="sc-btn" data-sc="libbtn">Library</button>
     </div>`;
   stage.appendChild(el);
@@ -139,9 +140,15 @@ export function createScanner(opts = {}){
   }
 
   /* ---------- the camera ---------- */
+  /* what the detector and the capture read: SAM's own feed while the scanner borrows the mirror's
+     camera (so nothing is opened twice and the mirror keeps its picture), or its own viewfinder
+     card when the CAM button picked a different camera */
+  const feed = () => (!st.own && mirrorVideo) ? mirrorVideo : videoEl;
+
   function dropStream(){
     if (st.own && st.stream) stopStream(st.stream);
     st.stream = null; st.own = false;
+    el.classList.remove('own');
     try { videoEl.srcObject = null; } catch (e){}
   }
 
@@ -158,17 +165,20 @@ export function createScanner(opts = {}){
       const mirror = mirrorStream();
       const mirrorId = trackInfo(mirror).deviceId;
       const wantMirror = !deviceId ? !!mirror : (mirrorId && deviceId === mirrorId);
-      if (wantMirror && mirror){ st.stream = mirror; st.own = false; }
+      if (wantMirror && mirror && mirrorVideo){ st.stream = mirror; st.own = false; }
       else { st.stream = await openCamera(deviceId); st.own = true; }
-      videoEl.srcObject = st.stream;
-      try { await videoEl.play(); } catch (e){}
-      await new Promise(res => {
-        if (videoEl.videoWidth) return res();
-        let done = false;
-        const ok = () => { if (!done){ done = true; res(); } };
-        videoEl.onloadedmetadata = ok;
-        setTimeout(ok, 1500);
-      });
+      el.classList.toggle('own', st.own);
+      if (st.own){
+        videoEl.srcObject = st.stream;
+        try { await videoEl.play(); } catch (e){}
+        await new Promise(res => {
+          if (videoEl.videoWidth) return res();
+          let done = false;
+          const ok = () => { if (!done){ done = true; res(); } };
+          videoEl.onloadedmetadata = ok;
+          setTimeout(ok, 1500);
+        });
+      }
       st.ready = true;
       st.devices = await listCameras();      // labels only arrive with the permission
       paintCamera();
@@ -202,24 +212,37 @@ export function createScanner(opts = {}){
     layout();
   }
 
-  /* ---------- the outline on the feed ---------- */
+  /* ---------- the outline over the object ---------- */
   function paintBox(box, locked){
     if (!box || !st.ready){
       if (!boxEl.hidden) boxEl.hidden = true;
       return;
     }
-    const vw = videoEl.videoWidth || 1280, vh = videoEl.videoHeight || 720;
-    const cw = viewEl.clientWidth || 1, ch = viewEl.clientHeight || 1;
-    const s = Math.min(cw / vw, ch / vh);
-    const dw = vw * s, dh = vh * s, ox = (cw - dw) / 2, oy = (ch - dh) / 2;
-    /* the box is measured on the UNFLIPPED frame; the glass shows the flipped picture */
-    const left = ox + (1 - (box.x + box.w)) * dw;
-    const top  = oy + box.y * dh;
+    let left, top, w, h;
+    if (!st.own && project){
+      /* the picture is SAM's own feed: its two corners go through the very projection the hands
+         do, so the outline lands on the object however the feed is turned or flipped */
+      const a = project(box.x, box.y), b = project(box.x + box.w, box.y + box.h);
+      left = Math.min(a.x, b.x); top = Math.min(a.y, b.y);
+      w = Math.abs(b.x - a.x);   h = Math.abs(b.y - a.y);
+    } else {
+      /* the scanner opened a camera of its own: the whole frame sits in its viewfinder card */
+      const src = feed();
+      const vw = src.videoWidth || 1280, vh = src.videoHeight || 720;
+      const r = boxOf(viewEl);
+      const cw = r.width || 1, ch = r.height || 1;
+      const s = Math.min(cw / vw, ch / vh);
+      const dw = vw * s, dh = vh * s, ox = (cw - dw) / 2, oy = (ch - dh) / 2;
+      /* the box is measured on the UNFLIPPED frame; the glass shows the flipped picture */
+      left = r.left + ox + (1 - (box.x + box.w)) * dw;
+      top  = r.top + oy + box.y * dh;
+      w = box.w * dw; h = box.h * dh;
+    }
     boxEl.hidden = false;
     boxEl.style.left   = left.toFixed(1) + 'px';
     boxEl.style.top    = top.toFixed(1) + 'px';
-    boxEl.style.width  = (box.w * dw).toFixed(1) + 'px';
-    boxEl.style.height = (box.h * dh).toFixed(1) + 'px';
+    boxEl.style.width  = w.toFixed(1) + 'px';
+    boxEl.style.height = h.toFixed(1) + 'px';
     boxEl.classList.toggle('lock', !!locked);
   }
 
@@ -429,13 +452,14 @@ export function createScanner(opts = {}){
   function loop(now){
     raf = requestAnimationFrame(loop);
     if (!st.open || !st.ready) return;
-    if (videoEl.currentTime === lastT) return;
-    lastT = videoEl.currentTime;
+    const src = feed();
+    if (!src || src.currentTime === lastT) return;
+    lastT = src.currentTime;
 
     if (st.libOpen || st.mode === 'build' || st.mode === 'view' || st.mode === 'failed') return;
 
     if (st.mode === 'detect'){
-      const d = detector.tick(videoEl, now);
+      const d = detector.tick(src, now);
       paintBox(d.ok ? d.box : null, false);
       if (d.warm){ setNote('learning the room…'); return; }
       if (!d.ok){ setProgress(0); setPct('0%'); setNote('no object in view — hold one in the middle'); return; }
@@ -450,9 +474,9 @@ export function createScanner(opts = {}){
     }
 
     if (st.mode === 'scan'){
-      const d = detector.tick(videoEl, now);
+      const d = detector.tick(src, now);
       paintBox(d.ok ? d.box : null, true);
-      const c = cap.offer(videoEl, d.ok ? d.box : null, now);
+      const c = cap.offer(src, d.ok ? d.box : null, now);
       setProgress(c.coverage);
       setPct(c.count + (c.count === 1 ? ' frame' : ' frames'));
       if (!d.ok) setNote('object lost — bring it back into the outline');
