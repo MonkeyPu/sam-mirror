@@ -25,7 +25,7 @@
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{
     margin:0;height:100%;background:#000;color:#fff;overflow:hidden;
-    font-family:var(--font);touch-action:none;
+    font-family:var(--font);touch-action:pan-y;     /* v2.26: pan-y so the settings list scrolls under two fingers */
     -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
   }
   #stage{position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0;
@@ -261,39 +261,24 @@
     color:rgba(232,255,214,.85);text-shadow:var(--ol);padding:6px 4px}
 
   /* the card is a plain timetable — classes and their times, nothing that follows the clock */
+  /* v2.26: the settings card is an Apple-style list — grouped rows with the switch on the right;
+     the card keeps its size and the list scrolls under two fingers */
   #panel{
-    position:absolute;z-index:3;padding:14px 14px 16px;border-radius:28px;
-    --opt:clamp(56px, calc(var(--sw) * .13), 84px);
-    background:rgba(0,0,0,.82);border:1.5px solid rgba(105,242,255,.85);
-    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 34px rgba(105,242,255,.28),inset 0 0 30px rgba(105,242,255,.07);
-    -webkit-backdrop-filter:blur(7px) saturate(1.2);backdrop-filter:blur(7px) saturate(1.2);
-    display:none;
-    grid-template-columns:repeat(4, var(--opt));gap:clamp(8px, calc(var(--sw) * .016), 14px);
+    position:absolute;z-index:3;padding:0;
+    background:rgba(28,28,30,.72);border:.5px solid var(--hair);
+    box-shadow:0 26px 70px rgba(0,0,0,.6),inset 0 .5px 0 rgba(255,255,255,.08);
+    -webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);
+    display:none;flex-direction:column;overflow:hidden;
+    width:clamp(230px, calc(var(--sw) * .29), 326px);
+    max-height:clamp(240px, calc(var(--sh) * .50), 400px);
+    color:var(--label);text-shadow:none;letter-spacing:-.01em;
+    font-size:clamp(12px, calc(var(--sw) * .0155), 16px);line-height:1.25;
   }
-  #panel.open{display:grid}
-  #panel .ph{font-size:9.5px;letter-spacing:.36em;color:var(--ink);opacity:1;text-shadow:var(--ol);
-    text-align:center;grid-column:1 / -1;margin-bottom:2px}
-  /* one round row per option: press it with a pinch, it lights when the switch is on */
-  #panel .opt{
-    width:var(--opt);height:var(--opt);border-radius:50%;padding:8px;
-    display:grid;place-items:center;text-align:center;line-height:1.3;
-    font-size:clamp(8px, calc(var(--sw) * .0115), 10px);letter-spacing:.14em;
-    border:1.5px solid rgba(105,242,255,.6);color:rgba(236,254,255,.92);
-    background:rgba(0,0,0,.65);text-shadow:var(--ol);
-    box-shadow:0 0 0 2px rgba(0,0,0,.75),inset 0 0 12px rgba(105,242,255,.06);
-    transition:background .2s ease,color .2s ease,box-shadow .2s ease,border-color .2s ease;
-  }
-  /* the three friction modes are one choice, so they sit at the bottom of the panel as three
-     rectangles that share its width, not as three of the round switches */
-  #panel .fricbar{grid-column:1 / -1;display:grid;grid-template-columns:repeat(3, 1fr);
-    gap:clamp(8px, calc(var(--sw) * .016), 14px)}
-  #panel .opt.rect{width:auto;height:calc(var(--opt) * .5);border-radius:16px;padding:0 4px;
-    letter-spacing:.06em;white-space:nowrap}
-  /* RESET is the same round switch as the others, wearing a loop arrow */
-  #panel .opt svg{width:calc(var(--opt) * .42);height:calc(var(--opt) * .42);display:block}
-  #panel .opt.on{background:rgba(105,242,255,.3);border-color:rgba(105,242,255,1);
-    color:#fff;text-shadow:var(--ol),0 0 14px rgba(105,242,255,.9);
-    box-shadow:0 0 0 2px rgba(0,0,0,.75),0 0 24px rgba(105,242,255,.55),inset 0 0 18px rgba(105,242,255,.2)}
+  #panel.open{display:flex;animation:libIn .22s var(--ease)}
+  #panel .ph{flex:none;padding:14px 16px 9px}
+  #panel .plist{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+    touch-action:pan-y;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:0 8px 10px}
+  #panel .plist::-webkit-scrollbar{display:none}
   #stats{
     position:absolute;left:22px;bottom:calc(env(safe-area-inset-bottom) + 78px);
     font-size:11px;line-height:1.7;letter-spacing:.14em;text-transform:uppercase;
@@ -441,15 +426,35 @@
   #wardgrid .wempty{font-size:11px;letter-spacing:-.01em;text-transform:none;color:var(--label2);
     text-shadow:none}
 
-  /* the settings panel: translucent iOS circles, blue while on */
-  #panel .ph{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--label2);text-shadow:none}
-  #panel .opt{background:rgba(118,118,128,.22);border:.5px solid rgba(255,255,255,.16);
-    color:var(--label);font-size:clamp(9px,calc(var(--sw) * .0115),11px);font-weight:500;
-    letter-spacing:-.01em;text-shadow:none;box-shadow:inset 0 .5px 0 rgba(255,255,255,.1);
-    transition:background .2s var(--ease),color .2s var(--ease),border-color .2s var(--ease)}
-  #panel .opt.rect{border-radius:18px;letter-spacing:-.01em}
-  #panel .opt.on{background:rgba(10,132,255,.9);border-color:transparent;color:#fff;text-shadow:none;
-    box-shadow:0 4px 18px rgba(10,132,255,.45),inset 0 .5px 0 rgba(255,255,255,.2)}
+  /* v2.26: the rows — SF type, hairline separators, iOS switches */
+  #panel .ph{font-size:.72em;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
+    color:var(--label2);text-shadow:none}
+  #panel .psec{font-size:.72em;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
+    color:var(--label2);margin:0 6px 7px}
+  #panel .pgrp{background:rgba(255,255,255,.06);border-radius:16px;overflow:hidden;margin-bottom:12px}
+  #panel .pgrp:last-child{margin-bottom:0}
+  #panel .prow{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:9px 12px;border-top:.5px solid var(--hair)}
+  #panel .prow:first-child{border-top:none}
+  #panel .pk{display:flex;align-items:center;gap:8px;font-size:.94em;font-weight:500;
+    color:var(--label)}
+  #panel .pic{width:1.55em;height:1.55em;flex:none;display:grid;place-items:center;
+    border-radius:.5em;background:rgba(118,118,128,.34);color:#fff}
+  #panel .pic svg{width:1.05em;height:1.05em;display:block}
+  /* the switch: grey off, green on, the knob slides across */
+  #panel .psw{flex:none;width:2.9em;height:1.76em;border-radius:99px;position:relative;
+    background:rgba(120,120,128,.4);border:.5px solid rgba(255,255,255,.08);
+    transition:background .22s var(--ease)}
+  #panel .psw i{position:absolute;top:.11em;left:.11em;width:1.54em;height:1.54em;border-radius:50%;
+    background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);transition:transform .22s var(--ease)}
+  #panel .prow.on .psw{background:var(--lime);border-color:transparent}
+  #panel .prow.on .psw i{transform:translateX(1.14em)}
+  /* the friction choice and the reset row are not on/off: a tick, and a chevron */
+  #panel .prd{flex:none;width:1.7em;display:grid;place-items:center;color:transparent}
+  #panel .prd svg{width:1.15em;height:1.15em;display:block}
+  #panel .prow.on .prd{color:var(--blue)}
+  #panel .pgo{flex:none;display:grid;place-items:center;color:var(--label3)}
+  #panel .pgo svg{width:1.15em;height:1.15em;display:block}
 
   #stats{font-size:11px;font-weight:500;letter-spacing:-.01em;text-transform:none;color:var(--label2);
     text-shadow:0 1px 3px rgba(0,0,0,.5)}
@@ -552,7 +557,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v2.25</span></div>
+  <div id="mark">SAM<span id="ver">v2.26</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -646,7 +651,7 @@
     <div id="happrows"></div>
     <div class="ha-f" id="happfoot"></div>
   </div>
-  <div id="panel"><div class="ph">SETTINGS</div></div>
+  <div id="panel"><div class="ph">SETTINGS</div><div class="plist" id="plist"></div></div>
   <div id="stats"></div>
 
   <div id="boot">
@@ -750,21 +755,21 @@ const RESET_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   'stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/>' +
   '<path d="M20.5 4v5h-5"/></svg>';
 const ROWS = [
-  { name:'SKELETON', label:'SKELETON', get: () => state.skeleton, run(){
+  { sec:'Display', name:'SKELETON', label:'Skeleton', get: () => state.skeleton, run(){
       state.skeleton = !state.skeleton;
       actionFlash(state.skeleton ? 'SKELETON ON' : 'SKELETON OFF');
     } },
-  { name:'GLASS', label:'GLASS', get: () => state.glass, run(){
+  { sec:'Display', name:'GLASS', label:'Glass', get: () => state.glass, run(){
       state.glass = !state.glass;
       document.body.classList.toggle('glass', state.glass);
       actionFlash(state.glass ? 'GLASS ON' : 'MIRROR ON');
     } },
-  { name:'CAM 90', label:'CAM 90', get: () => state.camRot, run(){
+  { sec:'Display', name:'CAM 90', label:'Camera rotated 90°', get: () => state.camRot, run(){
       state.camRot = !state.camRot;
       layoutCamera();
       actionFlash(state.camRot ? 'CAM 90 ON' : 'CAM 90 OFF');
     } },
-  { name:'HUD VERT', label:'HUD VERT', get: () => state.hudVertical, run(){
+  { sec:'Display', name:'HUD VERT', label:'Vertical HUD', get: () => state.hudVertical, run(){
       state.hudVertical = !state.hudVertical;
       resize();                      // the stage turns (or straightens) and is sized again
       measureHud();                  // the HUD lays out afresh in the new orientation
@@ -772,28 +777,28 @@ const ROWS = [
       actionFlash(state.hudVertical ? 'HUD VERTICAL' : 'HUD HORIZONTAL');
     } },
   // one switch for every readout: DIST, LIB DBG and STATS always move together
-  { name:'STATS', label:'STATS', get: () => state.stats, run(){
+  { sec:'Feedback', name:'STATS', label:'Stats & debug', get: () => state.stats, run(){
       state.stats = !state.stats;
       state.dist = state.stats;
       state.libDbg = state.stats;
       document.body.classList.toggle('stats', state.stats);
       actionFlash(state.stats ? 'STATS ON' : 'STATS OFF');
     } },
-  { name:'CLICK', label:'CLICK', get: () => state.clicks, run(){
+  { sec:'Feedback', name:'CLICK', label:'Click ripples', get: () => state.clicks, run(){
       state.clicks = !state.clicks;
       if (!state.clicks) fx.clicks.length = 0;            // off: drop any ripple still fading
       actionFlash(state.clicks ? 'CLICK ON' : 'CLICK OFF');
     } },
   // v2.14: the caption pill at the bottom of the mirror can be switched off
-  { name:'CAPTIONS', label:'CAPTIONS', get: () => state.captions, run(){
+  { sec:'Feedback', name:'CAPTIONS', label:'Captions', get: () => state.captions, run(){
       state.captions = !state.captions;
       if (!state.captions) flash.until = 0;               // off: the pill that is up goes at once
       actionFlash(state.captions ? 'CAPTIONS ON' : 'CAPTIONS OFF');
     } },
-  { name:'RESET', label:'RESET', icon: RESET_ICON, get: () => false, run(){ resetHud(); } },
-  { name:'FRIC LO', label:'Low Friction', fric:true, get: () => state.fric === 'LOW', run(){ setFriction('LOW'); } },
-  { name:'FRIC MED', label:'Mid Friction', fric:true, get: () => state.fric === 'MEDIUM', run(){ setFriction('MEDIUM'); } },
-  { name:'FRIC HI', label:'High Friction', fric:true, get: () => state.fric === 'HIGH', run(){ setFriction('HIGH'); } },
+  { sec:'Friction', name:'FRIC LO', label:'Low', fric:true, get: () => state.fric === 'LOW', run(){ setFriction('LOW'); } },
+  { sec:'Friction', name:'FRIC MED', label:'Medium', fric:true, get: () => state.fric === 'MEDIUM', run(){ setFriction('MEDIUM'); } },
+  { sec:'Friction', name:'FRIC HI', label:'High', fric:true, get: () => state.fric === 'HIGH', run(){ setFriction('HIGH'); } },
+  { sec:'', name:'RESET', label:'Reset layout', icon: RESET_ICON, go:true, get: () => false, run(){ resetHud(); } },
 ];
 
 // the three friction modes are one choice, so picking one lights that row and clears the others
@@ -832,17 +837,43 @@ const panel = {
   el: panelEl, name: 'SETTINGS', x: 0, y: 0, s: 1, rw: 0, rh: 0, open: false, placed: false,
   scalable: false, draggable: false, press: null, marginX: 34, marginY: 26,
 };
-/* the round switches fill the grid; the friction rectangles all live in one bar at the bottom */
-let fricBar = null;
+const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" ' +
+  'stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" ' +
+  'stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+
+/* v2.26: one Apple-style list — a titled group per section, the label on the left and the
+   control on the right. The card keeps its size, so the list scrolls. */
+const listEl = document.getElementById('plist');
+let grpEl = null, secNow = null;
 for (const r of ROWS){
+  if (r.sec !== secNow){
+    secNow = r.sec;
+    if (secNow){
+      const h = document.createElement('div');
+      h.className = 'psec'; h.textContent = secNow;
+      listEl.appendChild(h);
+    }
+    grpEl = document.createElement('div'); grpEl.className = 'pgrp';
+    listEl.appendChild(grpEl);
+  }
   const el = document.createElement('div');
-  el.className = 'opt' + (r.fric ? ' rect' : '');
-  if (r.icon){ el.innerHTML = r.icon; el.title = r.label; }
-  else el.textContent = r.label;
-  if (r.fric){
-    if (!fricBar){ fricBar = document.createElement('div'); fricBar.className = 'fricbar'; panelEl.appendChild(fricBar); }
-    fricBar.appendChild(el);
-  } else panelEl.appendChild(el);
+  el.className = 'prow';
+  const k = document.createElement('span');
+  k.className = 'pk';
+  if (r.icon){
+    const ic = document.createElement('span');
+    ic.className = 'pic'; ic.innerHTML = r.icon;      // in a list the icon sits in its own tile
+    k.appendChild(ic);
+  }
+  k.appendChild(document.createTextNode(r.label));
+  el.appendChild(k);
+  const c = document.createElement('span');
+  if (r.fric){ c.className = 'prd'; c.innerHTML = TICK; }        // one choice: a tick, not a switch
+  else if (r.go){ c.className = 'pgo'; c.innerHTML = CHEV; }     // does something: no on or off
+  else { c.className = 'psw'; c.innerHTML = '<i></i>'; }
+  el.appendChild(c);
+  grpEl.appendChild(el);
   r.el = el; r.box = null; r.scalable = false; r.draggable = false;
   r.press = hand => { r.run(hand); refreshRows(); };
 }
@@ -851,10 +882,22 @@ function refreshRows(){
   for (const r of ROWS) r.el.classList.toggle('on', !!r.get());
 }
 
+// a scroll moves the rows under the fingers, so their pinch boxes are read again
+listEl.addEventListener('scroll', () => { if (panel.open) measurePanel(); }, { passive: true });
+
+// v2.26: the two-finger flick scrolls the list — up moves it down, down moves it up — wherever
+// the pointer is, since the mirror has no cursor of its own
+addEventListener('wheel', e => {
+  if (!panel.open) return;
+  listEl.scrollTop += e.deltaY;
+  e.preventDefault();
+}, { passive: false });
+
 function togglePanel(){
   panel.open = !panel.open;
   panelEl.classList.toggle('open', panel.open);
   if (!panel.open) return;
+  listEl.scrollTop = 0;                        // a fresh open starts at the top of the list
   refreshRows();
   placePanel();
 }

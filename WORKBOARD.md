@@ -4,7 +4,7 @@ The claim board for agents working on SAM. Rules in `AGENTS.md`.
 
 `[ ]` open · `[>]` claimed (agent · date time · files) · `[x]` done (version)
 
-**Current version:** v2.25 · **Next version:** v2.26
+**Current version:** v2.26 · **Next version:** v2.27
 
 **Where it stands (2026-12-17):** the iPad prototype is `index.html` alone — camera as the
 mirror, hand tracking, the app library. Health arrives through `health/` (Apple Health →
@@ -30,3 +30,4 @@ Append here, newest at the bottom. Never delete the other agent's note.
 - 2026-12-17 (orion) — `~/Downloads/SAM V2.1.zip` (folder `SAM-friend-new/`) folded into `main` as v2.23. Only `index.html` differed; its `index.html.bak` was not taken. `#ver` was still v2.22 in the zip, bumped here.
 - 2026-12-17 (orion) — v2.24: everything MediaPipe is now in `vendor/mediapipe/` (bundle as `.js`, both wasm builds, `hand_landmarker.task`, `pose_landmarker_lite.task`), so hands and the Fitter boot with no internet. `index.html` points at those relative paths; nothing is fetched from jsdelivr or storage.googleapis any more. Only the weather APIs still need wifi.
 - 2026-12-17 (orion) — v2.25: Nadim rolled the friend's build back. `index.html` is the v2.22 file again, plus only the friend's calibration (start prompt, L/R labels fixed to the track, R/L letter) and his fist reading (fingertip inside the palm counts as folded, 3-of-4 hysteresis). Dropped from v2.23: throw in px/ms with wrist flick, friction in px/ms², and the press→drag hold — that last one threw `HOLD_MS is not defined` (no such constant in the file) whenever a pinch was held on an element. MediaPipe stays vendored. All other v2.23 keys and files untouched; `#ver` is v2.25.
+- 2026-12-17 (orion) — v2.26: the SETTINGS panel is now an Apple-style list — sections Display / Feedback / Friction / Reset layout, one row per option with the label left and an iOS switch right (friction rows carry a tick, reset a chevron). The card keeps its old footprint (width `clamp(230px, sw*.29, 326px)`, max-height `clamp(240px, sh*.5, 400px)`) and `#plist` scrolls: trackpad/two-finger wheel anywhere while the panel is open, plus native `touch-action:pan-y` on touch. Rows keep their pinch boxes (`measurePanel` runs on scroll). `html,body` touch-action went from `none` to `pan-y` so the list can pan on the iPad.
