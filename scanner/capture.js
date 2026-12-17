@@ -98,11 +98,15 @@ export function createCapture(){
       grey[i] = (px[p] * 0.299 + px[p + 1] * 0.587 + px[p + 2] * 0.114) / 255;
     }
 
-    const sharp = laplacianVar(grey);
+    /* the descriptor is 0..1 grey, SHARP_MIN is on the 0..255 scale the variance is meant in */
+    const sharp = laplacianVar(grey) * 65025;
     const novel = last ? meanDiff(grey, last) : 1;
     const back  = first ? meanDiff(grey, first) : 1;
 
-    if (sharp < SHARP_MIN){ rejected++; reason = 'blurred — turn it more slowly'; return snapshot(); }
+    if (sharp < SHARP_MIN){
+      rejected++; reason = 'too soft (' + Math.round(sharp) + ') — turn it more slowly';
+      return snapshot();
+    }
     if (last && novel < NOVEL_MIN){ rejected++; reason = 'same as the last frame'; return snapshot(); }
 
     full.width = vw; full.height = vh;
