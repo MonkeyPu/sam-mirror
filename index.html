@@ -352,11 +352,12 @@
   #wpop .wp-row b{font-size:16px;font-weight:600;color:var(--label);font-variant-numeric:tabular-nums}
   #wpop .wp-row.sep{border-top:.5px solid var(--hair);margin-top:6px;padding-top:9px}
 
-  /* the SAM mark: quiet secondary type rather than a glowing label */
-  #mark{font-size:11px;font-weight:600;letter-spacing:.28em;color:var(--label2);
-    text-shadow:0 1px 3px rgba(0,0,0,.5)}
-  #mark #ver{margin-left:9px;font-size:10px;font-weight:500;letter-spacing:.02em;opacity:1;
-    color:var(--label3)}
+  /* the SAM mark: quiet secondary type rather than a glowing label
+     v2.28: bigger and bright — a white SAM, a cyan version, both with a dark halo */
+  #mark{font-size:16px;font-weight:700;letter-spacing:.3em;color:#fff;opacity:1;
+    text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 16px rgba(0,0,0,.75)}
+  #mark #ver{margin-left:10px;font-size:15px;font-weight:700;letter-spacing:.02em;opacity:1;
+    color:var(--ink);text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 16px rgba(0,0,0,.75)}
   #trkdot{background:#FF453A;box-shadow:0 0 0 2px rgba(0,0,0,.45)}
 
   /* controls: iOS translucent circles that fill with system blue while their card is open */
@@ -536,10 +537,12 @@
     -webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);
   }
   #happx svg{width:18px;height:18px;display:block;opacity:.96}
-  #mark,#trkdot,#gear,#schedbtn,#sched,#lib,#fitter,#ward,#happ{z-index:3}
+  #mark,#trkdot,#gear,#schedbtn,#sched,#lib,#fitter,#ward,#happ,#scan{z-index:3}
   #panel{z-index:4}
   #boot{z-index:9}
 </style>
+<!-- the Scanner app: its own stylesheet, its own folder (scanner/) -->
+<link rel="stylesheet" href="./scanner/scanner.css">
 </head>
 <body>
 
@@ -557,7 +560,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v2.27</span></div>
+  <div id="mark">SAM<span id="ver">v2.29</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -600,6 +603,15 @@
           <path d="M7.4 12.6h2.2l1-1.9 1.5 3.2 1-1.3h3.5"/>
         </svg>
         <span class="an">HEALTH</span>
+      </div>
+      <div class="app" id="app-scanner" title="Scanner">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3.2 5 6.8v6.7l7 3.6 7-3.6V6.8L12 3.2Z"/>
+          <path d="M5 6.8 12 10.4l7-3.6M12 10.4v6.7"/>
+          <path d="M4 20.6h16"/>
+        </svg>
+        <span class="an">SCANNER</span>
       </div>
     </div>
   </div>
@@ -665,6 +677,9 @@
 <script type="module">
 import { FilesetResolver, HandLandmarker, PoseLandmarker }
   from "./vendor/mediapipe/vision_bundle.js";
+// the Scanner app — camera, detection, capture, reconstruction and the 3D viewer live in
+// scanner/, imported here and opened from its tile in the app library
+import { createScanner } from "./scanner/index.js";
 
 // MediaPipe is vendored in vendor/mediapipe/ — the JS bundle, the wasm and both models
 // (hand + pose) — so the mirror boots and tracks hands with no internet at all
@@ -889,14 +904,14 @@ listEl.addEventListener('scroll', () => { if (panel.open) measurePanel(); }, { p
 // the pointer is, since the mirror has no cursor of its own
 addEventListener('wheel', e => {
   if (!panel.open) return;
-  listEl.scrollTop += e.deltaY;
+  scrollListBy(e.deltaY);
   e.preventDefault();
 }, { passive: false });
 
 function togglePanel(){
   panel.open = !panel.open;
   panelEl.classList.toggle('open', panel.open);
-  if (!panel.open) return;
+  if (!panel.open){ scrollAnim.active = false; return; }
   listEl.scrollTop = 0;                        // a fresh open starts at the top of the list
   refreshRows();
   placePanel();
@@ -1148,6 +1163,9 @@ const LIB_GRACE   = 320;    // ms the drawing survives a hand the tracker has lo
 const LIB_ABORT   = 2500;   // ms hands apart with nothing big drawn: the half-made gesture is dropped
 const LIB_COOL    = 900;    // ms after opening before the gesture may open it again
 const LIB_CANCEL  = 140;    // ms the hands hold the diamond again to cancel a drawing in progress
+const LIB_OPEN_R  = 0.68;   // both hands at least this open = still drawing, the click has not begun
+const LIB_HIST    = 700;    // ms of drawn boxes kept, so the click can be given the size from before it
+const LIB_BACK    = 70;     // ms before the click began that the committed box is read from
 
 const libEl = document.getElementById('lib');
 const libXEl = document.getElementById('libx');
@@ -1160,7 +1178,8 @@ const lib = {
 };
 // the close button: a press target inside the library's box, it closes the library
 const libX = { name: 'LIBRARY CLOSE', draggable: false, press(){ closeLib(); } };
-const libG = { armed: false, seen: 0, apart: 0, box: null, dbg: null, away: false, backAt: 0 };  // the gesture being drawn
+const libG = { armed: false, seen: 0, apart: 0, box: null, dbg: null, away: false, backAt: 0,
+               hist: [], closeAt: 0 };  // the gesture being drawn
 
 // the rectangle the hands drew, in stage pixels, becomes the library
 function openLib(box, now){
@@ -1214,14 +1233,26 @@ function tipsOf(t){
 }
 
 // the drawing is over: the rectangle the hands drew becomes the library, if it is big enough
+// v2.28: the rectangle that counts is the one from just before the click began
 function finishLib(now){
-  const b = libG.box;
+  const b = libCommitBox();
   dropLib();
   if (b && b.w >= LIB_MIN_W && b.h >= LIB_MIN_H) openLib(b, now);
 }
 
+// the drawn box from just before the click began, falling back on the live one
+function libCommitBox(){
+  const h = libG.hist;
+  if (!h.length) return libG.box;
+  const cut = (libG.closeAt || 0) - LIB_BACK;
+  let pick = h[0];
+  for (const e of h) if (Math.abs(e.t - cut) < Math.abs(pick.t - cut)) pick = e;
+  return pick.box;
+}
+
 // the drawing is given up: a hand was lost, nothing big was drawn, or the library opened
-function dropLib(){ libG.armed = false; libG.box = null; libG.away = false; libG.backAt = 0; }
+function dropLib(){ libG.armed = false; libG.box = null; libG.away = false; libG.backAt = 0;
+  libG.hist.length = 0; libG.closeAt = 0; }
 
 function updateLibrary(live, now){
   const G = libG;
@@ -1254,13 +1285,19 @@ function updateLibrary(live, now){
     }
 
     G.seen = now;
-    // the rectangle the four fingertips span, in stage pixels — taken only while the fingers are
-    // open, so a closing pinch does not shrink the box the hands drew
-    if (G.dbg.pinch[0] > GRAB_OFF || G.dbg.pinch[1] > GRAB_OFF || !G.box){
-      const x0 = Math.min(A.p4.x, A.p8.x, B.p4.x, B.p8.x), x1 = Math.max(A.p4.x, A.p8.x, B.p4.x, B.p8.x);
-      const y0 = Math.min(A.p4.y, A.p8.y, B.p4.y, B.p8.y), y1 = Math.max(A.p4.y, A.p8.y, B.p4.y, B.p8.y);
-      G.box = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
-    }
+    // the rectangle the four fingertips span, in stage pixels
+    const x0 = Math.min(A.p4.x, A.p8.x, B.p4.x, B.p8.x), x1 = Math.max(A.p4.x, A.p8.x, B.p4.x, B.p8.x);
+    const y0 = Math.min(A.p4.y, A.p8.y, B.p4.y, B.p8.y), y1 = Math.max(A.p4.y, A.p8.y, B.p4.y, B.p8.y);
+    const rect = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
+    if ((G.dbg.pinch[0] > GRAB_OFF && G.dbg.pinch[1] > GRAB_OFF) || !G.box) G.box = rect;
+    // v2.28: every box drawn while both hands are still open is kept, so the click that sets
+    // the library gives it the size the fingers had just before the click began, not the
+    // smaller one its own pinch pulls the fingertips into
+    if (G.dbg.pinch[0] > LIB_OPEN_R && G.dbg.pinch[1] > LIB_OPEN_R){
+      G.hist.push({ t: now, box: rect });
+      while (G.hist.length && now - G.hist[0].t > LIB_HIST) G.hist.shift();
+      G.closeAt = 0;
+    } else if (!G.closeAt) G.closeAt = now;           // the click has begun
     if (touch < LIB_TOUCH) G.apart = now;              // still touching: nothing is given up yet
 
     // the diamond again: once the hands have pulled apart, bringing them back to the diamond
@@ -1352,6 +1389,10 @@ const LIB_APPS = [
     item: { name: 'HEALTH APP', draggable: false,
             press(){ if (libHeld()) return; closeLib(); openHealthApp(); } },
     box: null },
+  { el: document.getElementById('app-scanner'),
+    item: { name: 'SCANNER APP', draggable: false,
+            press(){ if (libHeld()) return; closeLib(); openScanner(); } },
+    box: null },
 ];
 
 let pose = null, poseLoading = false, lastPoseTime = -1;
@@ -1387,6 +1428,7 @@ function paintFitStat(){ if (fitStatEl.textContent !== fitter.stat) fitStatEl.te
 
 function openFitter(){
   if (fitter.open) return;
+  if (scanApp.isOpen) scanApp.close();       // one app on the stage at a time
   fitter.open = true;
   fitter.stat = pose ? 'searching for body…' : 'loading body model…';
   fitterEl.classList.add('open');
@@ -2226,6 +2268,8 @@ function hudTargets(){
   if (happ.open && happ.xb)
     out.push({ x: happ.x + happ.xb.dx * happ.s, y: happ.y + happ.xb.dy * happ.s,
                rw: happ.xb.rw * happ.s, rh: happ.xb.rh * happ.s, item: happX });
+  // the Scanner's own controls (close, camera) sit inside its card — checked early too
+  if (scanApp.isOpen) for (const t of scanApp.targets()) out.push(t);
   // the app tiles inside the library — offered only while the library is not held, so a pinch
   // on a tile cannot launch the app while the library is being dragged or sized
   if (lib.open && lib.xb && !libHeld()) for (const a of LIB_APPS) if (a.box)
@@ -2787,12 +2831,20 @@ function trackFlick(now){
    How far the two fingertips reach from the wrist, in palm lengths: straight out about twice
    the wrist→knuckle length, folded about half of that. A quick rise (the fingers snap out)
    scrolls the list down, a quick fall (they snap back in) scrolls it up. Read only while the
-   panel is open, one step per SCROLL_LOCK; the pinch still presses. */
-const SCROLL_WIN  = 260;   // ms the reach of one hand is watched over
-const SCROLL_JUMP = 0.32;  // palm lengths of reach change that make a flick
-const SCROLL_STEP = 0.42;  // share of the visible list one flick moves
-const SCROLL_LOCK = 320;   // ms after a step before the next flick is read
+   panel is open, one step per SCROLL_LOCK; the pinch still presses.
+   v2.28: the flick has to be quick — the same change spread over more time than SCROLL_WIN,
+   or slower than SCROLL_SPEED, is a slow stretch and does nothing — and the two fingertips
+   have to be on the settings window (or within SCROLL_PAD of it). The step is eased over
+   SCROLL_SMOOTH instead of jumping, so the list slides. */
+const SCROLL_WIN    = 150;  // ms the reach of one hand is watched over
+const SCROLL_JUMP   = 0.26; // palm lengths of reach change that make a flick
+const SCROLL_SPEED  = 2.2;  // palm lengths a second the reach has to change by — slower is not a flick
+const SCROLL_STEP   = 0.42; // share of the visible list one flick moves
+const SCROLL_LOCK   = 380;  // ms after a step before the next flick is read
+const SCROLL_PAD    = 46;   // px around the settings window that still counts as on it
+const SCROLL_SMOOTH = 280;  // ms one step is eased over
 const scrollG = { lockUntil: 0 };
+const scrollAnim = { active: false, from: 0, to: 0, t0: 0, dur: 0 };
 
 // the reach of index + middle, in the hand's own palm length
 function fingerReach(t){
@@ -2800,25 +2852,56 @@ function fingerReach(t){
   return (dist2(t.pts[0], t.pts[8]) + dist2(t.pts[0], t.pts[12])) / (2 * s);
 }
 
+// are the index and middle fingertips on the settings window, or just outside it?
+function onPanel(t){
+  if (panel.x == null || panel.rw == null) return false;
+  const hw = panel.rw * panel.s + SCROLL_PAD, hh = panel.rh * panel.s + SCROLL_PAD;
+  const a = project(t.pts[8].x, t.pts[8].y), b = project(t.pts[12].x, t.pts[12].y);
+  return Math.abs(a.x - panel.x) <= hw && Math.abs(a.y - panel.y) <= hh &&
+         Math.abs(b.x - panel.x) <= hw && Math.abs(b.y - panel.y) <= hh;
+}
+
+// one step of the list, eased instead of jumped, so the rows slide under it
+function scrollListBy(px){
+  const max = Math.max(0, listEl.scrollHeight - listEl.clientHeight);
+  const from = scrollAnim.active ? scrollAnim.to : listEl.scrollTop;
+  const to = clamp(from + px, 0, max);
+  if (Math.abs(to - from) < 1) return;
+  scrollAnim.from = from; scrollAnim.to = to;
+  scrollAnim.t0 = performance.now(); scrollAnim.dur = SCROLL_SMOOTH; scrollAnim.active = true;
+}
+function stepScroll(now){
+  if (!scrollAnim.active) return;
+  const k = Math.min(1, (now - scrollAnim.t0) / scrollAnim.dur);
+  const e = 1 - Math.pow(1 - k, 3);                 // moves off at once, settles in
+  listEl.scrollTop = scrollAnim.from + (scrollAnim.to - scrollAnim.from) * e;
+  if (k >= 1) scrollAnim.active = false;
+}
+
 function trackScroll(now){
   if (!panel.open){                          // only the settings list scrolls
     for (const t of state.hands) t.reachHist = null;
     scrollG.lockUntil = 0;
+    scrollAnim.active = false;
     return;
   }
   for (const t of state.hands){
-    if (!t.fresh){ t.reachHist = null; continue; }
+    // the hand has to be open (the pinch is the press, not a scroll) and at the window
+    if (!t.fresh || pinchRatio(t) <= GRAB_OFF || !onPanel(t)){ t.reachHist = null; continue; }
     const v = fingerReach(t);
     const h = t.reachHist || (t.reachHist = []);
     h.push({ t: now, v });
     while (h.length && now - h[0].t > SCROLL_WIN) h.shift();
     if (now < scrollG.lockUntil || h.length < 2) continue;
-    let lo = v, hi = v;
-    for (const e of h){ if (e.v < lo) lo = e.v; if (e.v > hi) hi = e.v; }
-    const out = v - lo >= SCROLL_JUMP, back = hi - v >= SCROLL_JUMP;   // which way it went
-    const dir = (out && !back) ? 1 : (back && !out) ? -1 : 0;          // 1 = down the list
+    let lo = h[0], hi = h[0];
+    for (const e of h){ if (e.v < lo.v) lo = e; if (e.v > hi.v) hi = e; }
+    const out = v - lo.v >= SCROLL_JUMP, back = hi.v - v >= SCROLL_JUMP;   // which way it went
+    const dir = (out && !back) ? 1 : (back && !out) ? -1 : 0;              // 1 = down the list
     if (!dir) continue;
-    listEl.scrollTop += dir * listEl.clientHeight * SCROLL_STEP;
+    const from = dir > 0 ? lo : hi;             // where the reach started to move
+    const ms = Math.max(1, now - from.t);
+    if (Math.abs(v - from.v) / ms * 1000 < SCROLL_SPEED) continue;   // too slow: a stretch, not a flick
+    scrollListBy(dir * listEl.clientHeight * SCROLL_STEP);
     scrollG.lockUntil = now + SCROLL_LOCK;
     h.length = 0;                            // a fresh read after the lock
     break;
@@ -3228,6 +3311,7 @@ function tick(now){
   }
   trackFlick(now);                // both hands L then flicked outwards = hands off / on
   trackScroll(now);               // index + middle out / in while SETTINGS is open = scroll it
+  stepScroll(now);                // the step eases in instead of jumping
   followSchedBtn();               // the timetable card keeps up with its button
 
   // Fitter's pose model runs only while Fitter is on the stage
@@ -3492,6 +3576,7 @@ let happTimer = 0;
 
 function openHealthApp(){
   if (happ.open) return;
+  if (scanApp.isOpen) scanApp.close();       // one app on the stage at a time
   happ.open = true;
   happEl.classList.add('open');
   paintHealthApp(null, 'reading apple health…');
@@ -3604,6 +3689,29 @@ async function refreshHealthApp(){
     if (happ.open) paintHealthApp(null,
       'health api is not answering — start health/health.command on the Mac');
   }
+}
+
+/* ---------- v2.29: the SCANNER app (stage 1 — the camera interface)
+
+   The app itself lives in scanner/ so it can grow through its stages without this file
+   changing again: camera.js (getUserMedia, devices, error text), index.js (the card, the
+   scanning window, the pinch targets). Later: detect.js, capture.js, reconstruct.js
+   (COLMAP on the Mac), viewer.js (Three.js), library.js (saved scans in IndexedDB).
+
+   The scanner borrows SAM's mirror stream when it wants the same camera, so the device is
+   never opened twice; picking a different camera in the CAM button opens its own stream and
+   stops it again when the card closes. */
+const scanApp = createScanner({
+  stage: stageEl,
+  boxOf,
+  flash: actionFlash,
+  mirrorStream: () => video.srcObject || null,
+});
+
+function openScanner(){
+  if (fitter.open) closeFitter();
+  if (happ.open) closeHealthApp();
+  scanApp.open();
 }
 
 /* ---------- boot ---------- */
