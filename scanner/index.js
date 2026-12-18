@@ -262,11 +262,26 @@ export function createScanner(opts = {}){
       return;
     }
     boxEl.hidden = false;
+    boxEl.classList.remove('pre');
     boxEl.style.left   = st.area.left.toFixed(1) + 'px';
     boxEl.style.top    = st.area.top.toFixed(1) + 'px';
     boxEl.style.width  = st.area.w.toFixed(1) + 'px';
     boxEl.style.height = st.area.h.toFixed(1) + 'px';
     boxEl.classList.toggle('lock', !!seen);
+  }
+
+  /* the rectangle forming between the first corner and the pointer, while a pointer is there:
+     the second click sets it exactly */
+  function paintPreview(a, p){
+    const w = Math.abs(p.x - a.x), h = Math.abs(p.y - a.y);
+    if (w < 2 || h < 2) return;
+    boxEl.hidden = false;
+    boxEl.classList.add('pre');
+    boxEl.classList.remove('lock');
+    boxEl.style.left   = Math.min(a.x, p.x).toFixed(1) + 'px';
+    boxEl.style.top    = Math.min(a.y, p.y).toFixed(1) + 'px';
+    boxEl.style.width  = w.toFixed(1) + 'px';
+    boxEl.style.height = h.toFixed(1) + 'px';
   }
 
   /* one corner of the area, from a pinch or a click (both in stage pixels) */
@@ -312,7 +327,7 @@ export function createScanner(opts = {}){
     if (viewer) viewer.stop();
     vhostEl.hidden = true;
     setPill('pick the area', 'busy');
-    setNote(note || 'pinch or click two opposite corners of the area you will scan');
+    setNote(note || 'click (or pinch) two opposite corners of the area to scan');
     setProgress(0); setPct('');
     syncButtons();
   }
@@ -679,13 +694,20 @@ export function createScanner(opts = {}){
 
   stage.addEventListener('pointerdown', e => {
     if (!st.open || st.mode !== 'pick' || !st.ready || st.libOpen) return;
-    /* only the glass itself places a corner — a click on a card (a tile, a row, a button) is a
-       click on that card, not on the picture */
+    /* the whole glass places a corner — only a click on a card or a button (the scanner's own,
+       or one of SAM's panels) is a click on that thing, not on the picture */
     const t = e.target;
-    const glass = !t ? false
-      : (t.id === 'cam' || t.id === 'hud' || !!(t.closest && t.closest('#scan .sc-view')));
-    if (!glass) return;
+    if (t && t.closest &&
+        t.closest('#scan .sc-ctl, #scan .sc-lib, #scan .sc-vhost, #lib, #panel, #sched')) return;
+    if (e.button) return;                     // left click, touch and pen only
     addPoint(stagePoint(e));
+  });
+
+  /* with a pointer: the rectangle follows the mouse between the two clicks */
+  stage.addEventListener('pointermove', e => {
+    if (!st.open || st.mode !== 'pick' || !st.ready || st.libOpen) return;
+    if (st.corners.length !== 1) return;
+    paintPreview(st.corners[0], stagePoint(e));
   });
 
   window.addEventListener('resize', () => requestAnimationFrame(layout), { passive: true });

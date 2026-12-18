@@ -80,6 +80,11 @@
   pointer-events:none;
   transition:border-color .18s var(--ease), box-shadow .25s var(--ease)}
 #scan .sc-box[hidden]{display:none}
+/* the rectangle while it is still being drawn: the first corner and the pointer, dashed and
+   dimming less, so it reads as a draft until the second click sets it */
+#scan .sc-box.pre{border-style:dashed;
+  box-shadow:0 0 0 200vmax rgba(0,0,0,.28), 0 0 18px rgba(105,242,255,.4),
+             inset 0 0 18px rgba(105,242,255,.12)}
 #scan .sc-box i{position:absolute; width:16px; height:16px; border:3px solid var(--ink); opacity:.95}
 #scan .sc-box i.c1{left:-3px; top:-3px; border-right:none; border-bottom:none; border-radius:7px 0 0 0}
 #scan .sc-box i.c2{right:-3px; top:-3px; border-left:none; border-bottom:none; border-radius:0 7px 0 0}
