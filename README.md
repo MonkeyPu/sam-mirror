@@ -27,12 +27,13 @@ be drawn on real glass (only lit pixels show through a one-way mirror).
   them: each photo is laid whole on the body where its `slot` says, and the magic wand (✨) picks
   the best-looking outfit from the wardrobe by colour and type. Multiple layers: the outer one
   on the person, the inner ones shown smaller to the side. See `garments/README.md`.
-- **Scanner** — the third app in the library and the whole stage while it is open: hold an object
-  in front of the camera; it gets an outline, and when the outline has held it for 3 seconds the
-  scan starts by itself. Turn it once and the frames go to `scanner/server.py` on the Mac, where
-  COLMAP builds a textured mesh that comes back and turns in the viewer; the scan is kept in a
-  local library. No cursor anywhere — every button is a pinch target. `scanner/README.md` has the
-  stages and the COLMAP setup (`brew install colmap`).
+- **Scanner** — the third app in the library and the whole stage while it is open: pinch (or
+  click) two opposite corners of the area to scan, leave it empty for a second so the empty
+  area becomes the background, then hang the object in it and turn it once. Whatever differs
+  from the background is the object in every frame, and when the turn is done the masks are
+  carved into one model in the browser — no server — which turns in front of you and is kept
+  in a local library. No cursor anywhere — every button is a pinch target.
+  `scanner/README.md` has the stages and the numbers to tune.
 - **Clock and weather** — the clock and date top left, the thing a mirror is actually for.
   Under the date: today's weather (glyph, temperature, high/low); a pinch on it
   opens the feels-like card. The data is **Pirate Weather** (the Dark Sky–shaped forecast from

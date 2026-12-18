@@ -1,38 +1,37 @@
 /* SAM — Scanner
 
-   A 3D scanner that lives on the mirror itself: no window, no cursor, no keyboard. Everything
-   it does is driven by what the camera sees and everything it offers is pressed with the same
-   pinch clicking the rest of SAM uses.
+   A 3D scanner that lives on the mirror itself: no window, no cursor, no keyboard, and no
+   server — the model is built in this tab.
 
-     camera.js       getUserMedia, device list, error text          (stage 1)
-     detect.js       the object, its outline, the 3-second hold     (stage 2)
-     capture.js      frames as it turns, blur/redundancy rejection   (stage 3)
-     reconstruct.js  COLMAP on the Mac behind server.py              (stage 4)
-     viewer.js       WebGL: orbit, zoom, the textured mesh           (stage 5)
-     library.js      the saved scans, in IndexedDB                   (stage 6)
+     camera.js       getUserMedia, device list, error text
+     capture.js      the background, the object's mask in every look, the frames as it turns
+     hull.js         the visual hull: voxels carved from the masks, surface nets, vertex colours
+     viewer.js       WebGL: the mesh, turning by itself
+     library.js      the saved scans, in IndexedDB
 
-   The feed is read UNFLIPPED — detect, capture and COLMAP all see the camera's own picture —
-   and the stylesheet flips it on the way to the glass, so the mirror behaves like a mirror.
+   The feed is read UNFLIPPED — masks, hull and colours all see the camera's own picture — and
+   the stylesheet flips it on the way to the glass, so the mirror behaves like a mirror.
 
    What happens, in order:
-     1. the camera opens, the background of the room is learnt for a moment
-     2. the object in view gets an outline; the rest of the feed dims
-     3. once that outline has held the object for 3 seconds the scan starts by itself
+     1. the camera opens; pinch (or click) two opposite corners of the area to scan
+     2. leave the area empty for a second; the empty area is captured as the background
+     3. hang the object in the area — scanning starts by itself
      4. frames are taken while the object turns; a full turn (or Finish scanning) ends it
-     5. the frames go to scanner/server.py on this Mac; COLMAP builds the mesh there
-     6. the mesh turns in the viewer; the scan is saved to the library
+     5. the masks are carved into one model in the browser and it turns in front of you
+     6. the scan is saved to the library
 
-   Every control — Close, Camera, Finish scanning, Library, New scan, and each scan in the
-   library — is a pinch target, so nothing here needs a pointer. */
+   Every control — Close, Camera, Redo area, Finish scanning, New scan, Library, and each scan
+   in the library — is a pinch target, so nothing here needs a pointer; the two corners of the
+   area are placed by a pinch too (a click places them when there is a pointer). */
 
 import { listCameras, openCamera, stopStream, trackInfo, cameraErrorText } from './camera.js';
-import { createDetector, STABLE_MS } from './detect.js';
-import { createCapture } from './capture.js';
-import { startScan, scanStatus, deleteScan, fileUrl, reconstructErrorText } from './reconstruct.js';
+import { createCapture, BG_WAIT_MS, MIN_FRAMES, TARGET_FRAMES } from './capture.js';
+import { buildHull } from './hull.js';
 import { createViewer } from './viewer.js';
 import * as library from './library.js';
 
-const POLL_MS = 800;
+const PICK_MIN = 0.05;    // the two corners have to be this far apart (of the feed)
+const BUILD_MS = 60;      // let the "building" line paint before the hull runs
 
 export function createScanner(opts = {}){
   const stage = opts.stage;
@@ -41,7 +40,7 @@ export function createScanner(opts = {}){
   const flash = opts.flash || (() => {});
   const mirrorStream = opts.mirrorStream || (() => null);
   const mirrorVideo  = opts.videoEl || null;      // SAM's own feed, already on the glass
-  const project      = opts.project || null;      // frame coords -> stage pixels, as the hands do
+  const project      = opts.project || ((nx, ny) => ({ x: nx, y: ny }));   // frame -> stage px
   if (!stage) throw new Error('createScanner needs the #stage element');
 
   /* ---------- the floating layer on the mirror (no window of its own) ---------- */
@@ -51,6 +50,7 @@ export function createScanner(opts = {}){
     <div class="sc-view" data-sc="view">
       <video data-sc="video" playsinline muted autoplay></video>
     </div>
+    <div class="sc-pt" data-sc="pt" hidden></div>
     <div class="sc-box" data-sc="box" hidden>
       <i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
     </div>
@@ -73,6 +73,7 @@ export function createScanner(opts = {}){
              stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
       <button class="sc-btn" data-sc="cam" hidden>Camera</button>
+      <button class="sc-btn" data-sc="area" hidden>Redo area</button>
       <button class="sc-btn sc-go" data-sc="go" hidden>Finish scanning</button>
       <button class="sc-btn" data-sc="again" hidden>New scan</button>
       <button class="sc-btn" data-sc="libbtn">Library</button>
@@ -80,29 +81,30 @@ export function createScanner(opts = {}){
   stage.appendChild(el);
 
   const q = n => el.querySelector('[data-sc="' + n + '"]');
-  const viewEl = q('view'), videoEl = q('video'), boxEl = q('box');
+  const viewEl = q('view'), videoEl = q('video'), boxEl = q('box'), ptEl = q('pt');
   const barEl = q('bar'), pctEl = q('pct'), noteEl = q('note'), pillEl = q('pill');
-  const goBtn = q('go'), camBtn = q('cam'), libBtn = q('libbtn'), againBtn = q('again');
+  const goBtn = q('go'), camBtn = q('cam'), areaBtn = q('area'), againBtn = q('again');
   const closeBtn = q('close'), vhostEl = q('vhost'), libEl = q('lib'), libListEl = q('liblist');
 
-  const detector = createDetector();
   const cap = createCapture();
   let viewer = null;
 
   const st = {
     open: false,
-    mode: 'idle',       // idle | detect | scan | build | view | failed
+    mode: 'idle',       // idle | pick | learn | wait | scan | build | view | failed
     devices: [],
     deviceId: null,
     stream: null,
     own: false,
     ready: false,
-    scanId: null,
+    corners: [],
+    area: null,         // { nx0, ny0, nx1, ny1, left, top, w, h } — frame + stage pixels
+    pickedAt: 0,
     frames: [],
     libOpen: false,
   };
 
-  let raf = 0, lastT = -1, pollTimer = 0, libTargets = [], boxes = [];
+  let raf = 0, lastT = -1, libTargets = [], boxes = [];
 
   /* ---------- small painters ---------- */
   function setPill(text, kind){
@@ -113,7 +115,7 @@ export function createScanner(opts = {}){
     if (noteEl.textContent !== text) noteEl.textContent = text;
     noteEl.classList.toggle('bad', !!bad);
   }
-  function setPct(text){ pctEl.textContent = text; }
+  function setPct(text){ if (pctEl.textContent !== text) pctEl.textContent = text; }
   function setProgress(p){
     const v = Math.max(0, Math.min(1, p || 0));
     barEl.style.width = (v * 100).toFixed(1) + '%';
@@ -140,9 +142,9 @@ export function createScanner(opts = {}){
   }
 
   /* ---------- the camera ---------- */
-  /* what the detector and the capture read: SAM's own feed while the scanner borrows the mirror's
-     camera (so nothing is opened twice and the mirror keeps its picture), or its own viewfinder
-     card when the CAM button picked a different camera */
+  /* what the scanner reads: SAM's own feed while it borrows the mirror's camera (so nothing is
+     opened twice and the mirror keeps its picture), or its own viewfinder card when the CAM
+     button picked a different camera */
   const feed = () => (!st.own && mirrorVideo) ? mirrorVideo : videoEl;
 
   function dropStream(){
@@ -182,7 +184,7 @@ export function createScanner(opts = {}){
       st.ready = true;
       st.devices = await listCameras();      // labels only arrive with the permission
       paintCamera();
-      beginDetect();
+      beginPick();
     } catch (err){
       st.mode = 'idle';
       setPill('no camera', 'err');
@@ -205,116 +207,194 @@ export function createScanner(opts = {}){
     const m = st.mode;
     goBtn.hidden = !(m === 'scan' || m === 'failed');
     goBtn.textContent = m === 'scan' ? 'Finish scanning' : 'Try again';
-    againBtn.hidden = m !== 'view' && m !== 'failed';
-    camBtn.hidden = !(m === 'detect' && st.devices.length > 1) || st.libOpen;
-    libBtn.hidden = !(m === 'detect' || m === 'view' || m === 'failed' || st.libOpen);
+    againBtn.hidden = m !== 'view';
+    camBtn.hidden = !(m === 'pick' && st.devices.length > 1) || st.libOpen;
+    areaBtn.hidden = !(m === 'learn' || m === 'wait' || m === 'scan' || m === 'view' ||
+                       m === 'failed') || st.libOpen;
+    libBtn.hidden = !(m === 'pick' || m === 'learn' || m === 'wait' || m === 'scan' ||
+                      m === 'view' || m === 'failed' || st.libOpen);
     libBtn.textContent = st.libOpen ? 'Close library' : 'Library';
     layout();
   }
 
-  /* ---------- the outline over the object ---------- */
-  function paintBox(box, locked){
-    if (!box || !st.ready){
+  /* ---------- the area: two corners on the glass -> a rectangle of the camera's frame -------- */
+  /* project() is affine — flip and the stage's 90° turn included — so a stage point goes back to
+     the frame by measuring it along the frame's own two axes */
+  function stageToFrame(px, py){
+    const o = project(0, 0), bx = project(1, 0), by = project(0, 1);
+    const ux = bx.x - o.x, uy = bx.y - o.y;
+    const vx = by.x - o.x, vy = by.y - o.y;
+    const uu = ux * ux + uy * uy || 1, vv = vx * vx + vy * vy || 1;
+    const dx = px - o.x, dy = py - o.y;
+    return { x: (dx * ux + dy * uy) / uu, y: (dx * vx + dy * vy) / vv };
+  }
+
+  /* the other way: the frame's rectangle put back on the glass, as the stage moves or turns */
+  function areaFromFrame(){
+    const a = st.area;
+    if (!a) return;
+    const p0 = project(a.nx0, a.ny0), p1 = project(a.nx1, a.ny1);
+    a.left = Math.min(p0.x, p1.x);
+    a.top  = Math.min(p0.y, p1.y);
+    a.w = Math.abs(p1.x - p0.x);
+    a.h = Math.abs(p1.y - p0.y);
+  }
+
+  function frameRectPx(a, vw, vh){
+    const x = Math.max(0, Math.round(a.nx0 * vw));
+    const y = Math.max(0, Math.round(a.ny0 * vh));
+    return {
+      x, y,
+      w: Math.max(8, Math.min(vw - x, Math.round((a.nx1 - a.nx0) * vw))),
+      h: Math.max(8, Math.min(vh - y, Math.round((a.ny1 - a.ny0) * vh))),
+    };
+  }
+
+  function paintPoint(p){
+    ptEl.hidden = false;
+    ptEl.style.left = p.x.toFixed(1) + 'px';
+    ptEl.style.top  = p.y.toFixed(1) + 'px';
+  }
+
+  function paintBox(seen){
+    if (!st.area || !st.ready){
       if (!boxEl.hidden) boxEl.hidden = true;
       return;
     }
-    let left, top, w, h;
-    if (!st.own && project){
-      /* the picture is SAM's own feed: its two corners go through the very projection the hands
-         do, so the outline lands on the object however the feed is turned or flipped */
-      const a = project(box.x, box.y), b = project(box.x + box.w, box.y + box.h);
-      left = Math.min(a.x, b.x); top = Math.min(a.y, b.y);
-      w = Math.abs(b.x - a.x);   h = Math.abs(b.y - a.y);
-    } else {
-      /* the scanner opened a camera of its own: the whole frame sits in its viewfinder card */
-      const src = feed();
-      const vw = src.videoWidth || 1280, vh = src.videoHeight || 720;
-      const r = boxOf(viewEl);
-      const cw = r.width || 1, ch = r.height || 1;
-      const s = Math.min(cw / vw, ch / vh);
-      const dw = vw * s, dh = vh * s, ox = (cw - dw) / 2, oy = (ch - dh) / 2;
-      /* the box is measured on the UNFLIPPED frame; the glass shows the flipped picture */
-      left = r.left + ox + (1 - (box.x + box.w)) * dw;
-      top  = r.top + oy + box.y * dh;
-      w = box.w * dw; h = box.h * dh;
-    }
     boxEl.hidden = false;
-    boxEl.style.left   = left.toFixed(1) + 'px';
-    boxEl.style.top    = top.toFixed(1) + 'px';
-    boxEl.style.width  = w.toFixed(1) + 'px';
-    boxEl.style.height = h.toFixed(1) + 'px';
-    boxEl.classList.toggle('lock', !!locked);
+    boxEl.style.left   = st.area.left.toFixed(1) + 'px';
+    boxEl.style.top    = st.area.top.toFixed(1) + 'px';
+    boxEl.style.width  = st.area.w.toFixed(1) + 'px';
+    boxEl.style.height = st.area.h.toFixed(1) + 'px';
+    boxEl.classList.toggle('lock', !!seen);
   }
 
-  /* ---------- stage 2: looking for the object ---------- */
-  function beginDetect(note){
-    st.mode = 'detect';
-    st.scanId = null;
-    detector.reset();
+  /* one corner of the area, from a pinch or a click (both in stage pixels) */
+  function addPoint(p){
+    if (st.mode !== 'pick' || !st.ready || !p) return;
+    if (!st.corners.length){
+      st.corners = [p];
+      paintPoint(p);
+      setNote('now the opposite corner of the area');
+      layout();
+      return;
+    }
+    const a = st.corners[0];
+    const f0 = stageToFrame(a.x, a.y), f1 = stageToFrame(p.x, p.y);
+    const nx0 = Math.max(0, Math.min(1, Math.min(f0.x, f1.x)));
+    const nx1 = Math.max(0, Math.min(1, Math.max(f0.x, f1.x)));
+    const ny0 = Math.max(0, Math.min(1, Math.min(f0.y, f1.y)));
+    const ny1 = Math.max(0, Math.min(1, Math.max(f0.y, f1.y)));
+    if (nx1 - nx0 < PICK_MIN || ny1 - ny0 < PICK_MIN){
+      setNote('pick a spot further away — the area is too small', true);
+      return;
+    }
+    const src = feed();
+    const vw = src.videoWidth, vh = src.videoHeight;
+    if (!vw || !vh){ setNote('the camera is not ready yet', true); return; }
+    st.area = { nx0, ny0, nx1, ny1 };
+    areaFromFrame();
+    cap.setArea(frameRectPx(st.area, vw, vh));
+    ptEl.hidden = true;
+    beginLearn();
+  }
+
+  /* ---------- 1 · picking the area ---------- */
+  function beginPick(note){
+    st.mode = 'pick';
+    st.corners = [];
+    st.area = null;
+    st.frames = [];
     cap.reset();
     boxEl.hidden = true;
+    ptEl.hidden = true;
     viewEl.classList.remove('model');
-    if (viewer){ viewer.stop(); }
+    if (viewer) viewer.stop();
     vhostEl.hidden = true;
-    setPill('looking for an object', 'busy');
-    setNote(note || 'hold an object in front of the mirror');
-    setProgress(0); setPct('0%');
+    setPill('pick the area', 'busy');
+    setNote(note || 'pinch or click two opposite corners of the area you will scan');
+    setProgress(0); setPct('');
     syncButtons();
   }
 
-  /* ---------- stage 3: the object is held — start scanning ---------- */
-  function beginScan(){
-    st.mode = 'scan';
-    cap.reset();
-    setPill('scanning', 'ok');
-    setNote('turn the object slowly and all the way round');
+  /* ---------- 2 · the empty area becomes the background ---------- */
+  function beginLearn(){
+    st.mode = 'learn';
+    st.pickedAt = performance.now();
+    paintBox(false);
+    setPill('area set', 'busy');
+    setNote('leave the area empty for a second');
+    setProgress(0); setPct('');
+    syncButtons();
+  }
+
+  /* ---------- 3 · the background is in; wait for the object ---------- */
+  function beginWait(){
+    st.mode = 'wait';
+    cap.resetFrames();
+    paintBox(false);
+    setPill('background saved', 'ok');
+    setNote('put the object in the area — scanning starts by itself');
     setProgress(0); setPct('0 frames');
+    flash('AREA SAVED');
     syncButtons();
-    flash('SCANNING');
   }
 
-  /* ---------- stage 4: the frames go to the Mac ---------- */
+  /* ---------- 4 · the object is there: scan as it turns ---------- */
+  function beginScan(lk){
+    st.mode = 'scan';
+    cap.resetFrames();
+    setPill('scanning', 'ok');
+    setNote('turn the object slowly, all the way round');
+    flash('SCANNING');
+    syncButtons();
+    if (lk){
+      const s = cap.offer(feed(), lk, performance.now());
+      paintScan(s);
+    }
+  }
+
+  function paintScan(s){
+    setProgress(s.coverage);
+    setPct(s.count + (s.count === 1 ? ' frame' : ' frames'));
+    if (s.reason) setNote(s.reason);
+    else setNote('turn it slowly — ' + s.count + ' of ' + TARGET_FRAMES + ' frames');
+  }
+
   function finishScan(){
     if (st.mode !== 'scan') return;
     const snap = cap.finish();
-    if (snap.count < 6){
-      beginDetect(snap.count === 0
-        ? 'nothing was captured — hold the object still until the outline locks'
-        : 'only ' + snap.count + ' frames — turn it all the way round');
+    if (snap.count < MIN_FRAMES){
+      beginWait();
+      setNote(snap.count
+        ? 'only ' + snap.count + ' frames — turn it all the way round'
+        : 'nothing was captured — put the object in the area', true);
       return;
     }
     st.frames = snap.frames;
-    build(snap.frames);
+    build();
   }
 
-  async function build(frames){
+  /* ---------- 5 · the hull, in this tab ---------- */
+  function build(){
     st.mode = 'build';
     boxEl.hidden = true;
     syncButtons();
     setPill('building the model', 'busy');
-    setNote('sending ' + frames.length + ' frames to the Mac…');
-    setProgress(0.02); setPct('0%');
+    setNote('carving ' + st.frames.length + ' views into one shape…');
+    setPercent(0.05);
+    const frames = st.frames;
+    const aspect = st.area ? st.area.h / Math.max(1, st.area.w) : 1;
 
-    let id;
-    try { id = await startScan(frames); }
-    catch (err){ return buildFailed(reconstructErrorText(err)); }
-    st.scanId = id;
-
-    const poll = async () => {
-      if (!st.open || st.mode !== 'build' || st.scanId !== id) return;
-      try {
-        const s = await scanStatus(id);
-        if (s.state === 'error') return buildFailed(s.message || 'reconstruction failed');
-        if (s.state === 'done' && s.model)
-          return showModel(id, s.model, frames.length);
-        setPercent((s.percent || 0) / 100);
-        setNote((s.stage || 'working') + '…');
-      } catch (err){
-        setNote(reconstructErrorText(err), true);
-      }
-      pollTimer = setTimeout(poll, POLL_MS);
-    };
-    poll();
+    setTimeout(() => {
+      if (!st.open || st.mode !== 'build') return;
+      let mesh;
+      try { mesh = buildHull(frames, aspect); }
+      catch (err){ return buildFailed((err && err.message) || 'the model could not be built'); }
+      setPercent(1);
+      st.frames = [];
+      showModel(mesh, frames.length, false);
+    }, BUILD_MS);
   }
 
   function buildFailed(text){
@@ -325,10 +405,9 @@ export function createScanner(opts = {}){
     syncButtons();
   }
 
-  /* ---------- stages 5 + 6: the model, and the library ---------- */
-  async function showModel(id, model, frames){
+  /* ---------- the model, and the library ---------- */
+  function showModel(mesh, nframes, fromLibrary){
     st.mode = 'view';
-    st.scanId = id;
     boxEl.hidden = true;
     viewEl.classList.add('model');
     vhostEl.hidden = false;
@@ -343,40 +422,36 @@ export function createScanner(opts = {}){
       }
     }
     viewer.start();
-    setPill('model ready', 'ok');
-    setNote('loading the model…');
-    setPercent(1);
-
-    try {
-      const info = await viewer.load({
-        objUrl: fileUrl(id, model.obj),
-        texUrl: model.tex ? fileUrl(id, model.tex) : null,
-      });
-      setNote(info.faces + ' triangles · ' + info.verts + ' vertices · turns by itself');
-      flash('MODEL READY');
-      const thumb = viewer.snapshot();
-      try {
-        await library.putScan({
-          id,
-          name: scanName(),
-          at: Date.now(),
-          frames: frames || 0,
-          faces: info.faces,
-          verts: info.verts,
-          model: { obj: model.obj, mtl: model.mtl || null, tex: model.tex || null },
-          thumb,
-        });
-      } catch (e){ /* the model is on screen; a library that will not write is not fatal */ }
-    } catch (err){
+    const info = viewer.loadMesh(mesh);
+    if (!info){
       setPill('model failed', 'err');
-      setNote('the model could not be shown — ' + ((err && err.message) || 'unknown error'), true);
+      setNote('the model has no triangles', true);
+      return;
     }
+    setPill('model ready', 'ok');
+    setPercent(1);
+    setNote(info.faces + ' triangles · ' + info.verts + ' vertices · turns by itself');
+    flash('MODEL READY');
+    if (fromLibrary) return;
+
+    const thumb = viewer.snapshot();
+    library.putScan({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: scanName(),
+      at: Date.now(),
+      frames: nframes || 0,
+      faces: info.faces,
+      verts: info.verts,
+      mesh,
+      thumb,
+    }).catch(() => { /* the model is on screen; a library that will not write is not fatal */ });
   }
 
   function scanName(){
     const d = new Date();
     const p = n => String(n).padStart(2, '0');
-    return 'Scan ' + p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    return 'Scan ' + p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' +
+           p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
   async function toggleLibrary(){
@@ -437,12 +512,12 @@ export function createScanner(opts = {}){
   function openRecord(sc){
     st.libOpen = false;
     libEl.hidden = true;
-    showModel(sc.id, sc.model, sc.frames);
+    if (!sc.mesh) { setNote('that scan has no model in it', true); syncButtons(); return; }
+    showModel(sc.mesh, sc.frames, true);
   }
 
   async function removeRecord(sc){
     try { await library.deleteScan(sc.id); } catch (e){}
-    try { await deleteScan(sc.id); } catch (e){}     // the files on the Mac go too
     flash('SCAN DELETED');
     if (st.libOpen) await paintLibrary();
     layout();
@@ -455,52 +530,74 @@ export function createScanner(opts = {}){
     const src = feed();
     if (!src || src.currentTime === lastT) return;
     lastT = src.currentTime;
+    if (st.libOpen) return;
 
-    if (st.libOpen || st.mode === 'build' || st.mode === 'view' || st.mode === 'failed') return;
+    if (st.mode === 'learn'){
+      const left = BG_WAIT_MS - (now - st.pickedAt);
+      if (left > 0){
+        setNote('leave the area empty — capturing it in ' + (left / 1000).toFixed(1) + ' s');
+        return;
+      }
+      const k = cap.bgLook(src);
+      setProgress(k);
+      setPct('');
+      setNote('capturing the empty area…');
+      if (k >= 1) beginWait();
+      return;
+    }
 
-    if (st.mode === 'detect'){
-      const d = detector.tick(src, now);
-      paintBox(d.ok ? d.box : null, false);
-      if (d.warm){ setNote('learning the room…'); return; }
-      if (!d.ok){ setProgress(0); setPct('0%'); setNote('no object in view — hold one in the middle'); return; }
-      const held = Math.min(1, d.stableMs / STABLE_MS);
-      setPercent(held);
-      const left = Math.max(0, (STABLE_MS - d.stableMs) / 1000);
-      setNote(d.stableMs > 200
-        ? 'hold it still — ' + left.toFixed(1) + ' s'
-        : 'object found — hold it still');
-      if (d.locked) beginScan();
+    if (st.mode === 'wait'){
+      const lk = cap.look(src);
+      paintBox(lk.ok);
+      if (!lk.ok){ setNote(lk.why || 'put the object in the area'); return; }
+      beginScan(lk);
       return;
     }
 
     if (st.mode === 'scan'){
-      const d = detector.tick(src, now);
-      paintBox(d.ok ? d.box : null, true);
-      const c = cap.offer(src, d.ok ? d.box : null, now);
-      setProgress(c.coverage);
-      setPct(c.count + (c.count === 1 ? ' frame' : ' frames'));
-      if (!d.ok) setNote('object lost — bring it back into the outline');
-      else if (c.reason) setNote(c.reason);
-      else setNote('turn it slowly — ' + c.count + ' frames');
-      if (c.done) finishScan();
+      const lk = cap.look(src);
+      paintBox(lk.ok);
+      if (!lk.ok){
+        setNote(lk.why || 'the object left the area — bring it back', true);
+        return;
+      }
+      const s = cap.offer(src, lk, now);
+      paintScan(s);
+      if (s.done) finishScan();
     }
   }
 
   /* ---------- the pinch targets SAM's hands can press ---------- */
   const T_CLOSE = { name: 'SCANNER CLOSE',  draggable: false, press(){ close(); } };
   const T_CAM   = { name: 'SCANNER CAMERA', draggable: false, press(){ cycleCamera(); } };
+  const T_AREA  = { name: 'SCANNER AREA',   draggable: false, press(){ beginPick(); } };
   const T_GO    = { name: 'SCANNER FINISH', draggable: false, press(){
     if (st.mode === 'scan') finishScan();
-    else if (st.mode === 'failed' && st.frames && st.frames.length) build(st.frames);
+    else if (st.mode === 'failed' && st.frames.length) build();
+    else beginPick();
   }};
-  const T_AGAIN = { name: 'SCANNER NEW',    draggable: false, press(){ beginDetect(); } };
+  const T_AGAIN = { name: 'SCANNER NEW',    draggable: false, press(){ beginPick(); } };
   const T_LIB   = { name: 'SCANNER LIBRARY', draggable: false, press(){ toggleLibrary(); } };
+
+  /* a pinch anywhere on the glass places one corner of the area; two items, alternating, so the
+     press cooldown never swallows the second corner */
+  const aim = () => ({
+    name: 'SCANNER CORNER',
+    draggable: false,
+    press(hand){
+      if (st.mode !== 'pick' || !hand || !hand.pts) return;
+      const a = hand.pts[4], b = hand.pts[8];
+      if (!a || !b) return;
+      addPoint(project((a.x + b.x) / 2, (a.y + b.y) / 2));
+    },
+  });
+  const T_AIM = [aim(), aim()];
 
   function layout(){
     boxes = [];
     if (!st.open) return;
     for (const [node, item] of [[closeBtn, T_CLOSE], [goBtn, T_GO], [againBtn, T_AGAIN],
-                                [camBtn, T_CAM], [libBtn, T_LIB]]){
+                                [camBtn, T_CAM], [areaBtn, T_AREA], [libBtn, T_LIB]]){
       if (!node || node.hidden) continue;
       const b = boxOf(node);
       if (!b.width || !b.height) continue;
@@ -513,6 +610,26 @@ export function createScanner(opts = {}){
       boxes.push({ x: b.left + b.width / 2, y: b.top + b.height / 2,
                    rw: Math.max(12, b.width / 2), rh: Math.max(10, b.height / 2), item: t.item });
     }
+    /* the whole glass is a target while the area is being picked — after the buttons, so a
+       button always wins */
+    if (st.mode === 'pick' && !st.libOpen && st.ready){
+      const b = boxOf(el);
+      if (b.width && b.height)
+        boxes.push({ x: b.left + b.width / 2, y: b.top + b.height / 2,
+                     rw: b.width / 2, rh: b.height / 2,
+                     item: T_AIM[st.corners.length % 2] });
+    }
+    if (st.area && st.mode !== 'pick'){ areaFromFrame(); paintBox(false); }
+  }
+
+  /* the same two corners with a pointer: a click on the glass */
+  function stagePoint(e){
+    const r = el.getBoundingClientRect();
+    const rotated = el.offsetWidth !== el.offsetHeight &&
+                    Math.abs(r.width - el.offsetHeight) < 2 &&
+                    Math.abs(r.height - el.offsetWidth) < 2;
+    if (rotated) return { x: r.bottom - e.clientY, y: e.clientX - r.left };
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
   /* ---------- open / close ---------- */
@@ -521,7 +638,7 @@ export function createScanner(opts = {}){
     st.open = true;
     el.classList.add('open');
     st.libOpen = false; libEl.hidden = true;
-    st.mode = 'idle'; st.scanId = null; st.frames = [];
+    st.mode = 'idle'; st.area = null; st.frames = [];
     st.deviceId = st.deviceId || null;
     setPercent(0);
     syncButtons();
@@ -535,14 +652,15 @@ export function createScanner(opts = {}){
     st.open = false;
     el.classList.remove('open');
     if (raf){ cancelAnimationFrame(raf); raf = 0; }
-    if (pollTimer){ clearTimeout(pollTimer); pollTimer = 0; }
     if (viewer){ viewer.stop(); viewer.destroy(); viewer = null; }
     vhostEl.innerHTML = '';
     vhostEl.hidden = true;
     viewEl.classList.remove('model');
     boxEl.hidden = true;
+    ptEl.hidden = true;
     st.libOpen = false; libEl.hidden = true;
-    st.mode = 'idle'; st.scanId = null; st.frames = [];
+    st.mode = 'idle'; st.area = null; st.corners = []; st.frames = [];
+    cap.reset();
     dropStream();
     st.ready = false;
     boxes = []; libTargets = [];
@@ -553,10 +671,22 @@ export function createScanner(opts = {}){
   /* ---------- real touch and click, for when there is a pointer ---------- */
   closeBtn.addEventListener('click', e => { e.stopPropagation(); close(); });
   camBtn.addEventListener('click',   e => { e.stopPropagation(); cycleCamera(); });
+  areaBtn.addEventListener('click',  e => { e.stopPropagation(); beginPick(); });
   libBtn.addEventListener('click',   e => { e.stopPropagation(); toggleLibrary(); });
-  againBtn.addEventListener('click', e => { e.stopPropagation(); beginDetect(); });
+  againBtn.addEventListener('click', e => { e.stopPropagation(); beginPick(); });
   goBtn.addEventListener('click',    e => { e.stopPropagation(); T_GO.press(); });
   el.addEventListener('pointerdown', e => e.stopPropagation());
+
+  stage.addEventListener('pointerdown', e => {
+    if (!st.open || st.mode !== 'pick' || !st.ready || st.libOpen) return;
+    /* only the glass itself places a corner — a click on a card (a tile, a row, a button) is a
+       click on that card, not on the picture */
+    const t = e.target;
+    const glass = !t ? false
+      : (t.id === 'cam' || t.id === 'hud' || !!(t.closest && t.closest('#scan .sc-view')));
+    if (!glass) return;
+    addPoint(stagePoint(e));
+  });
 
   window.addEventListener('resize', () => requestAnimationFrame(layout), { passive: true });
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => layout()).observe(el);

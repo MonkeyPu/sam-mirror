@@ -1,83 +1,64 @@
 # SAM — Scanner
 
-Turns the mirror's camera into a 3D scanner: hold an object in front of the mirror, keep it
-still for three seconds, turn it once, and get a real textured mesh back. It has no window of
-its own — the mirror stays on the glass and only its buttons, its status, the outline and its
-two cards float over it — and every control is a pinch target, like the rest of SAM.
+Turns the mirror's camera into a 3D scanner, with no server and nothing leaving the tab:
+pick an area on the glass, let it capture that area empty as the background, hang an object
+in it, turn the object once — and the model turns in front of you.
+
+It has no window of its own: the mirror stays on the glass and only its buttons, its status,
+the area and its two cards float over it, all of them inside the 12 % inset a hand can reach.
+Every control is a pinch target, like the rest of SAM.
 
 ```
 scanner/
-  index.js        the app: camera, outline, hold timer, capture, build, viewer, library
-  camera.js       getUserMedia, device list, error text              (stage 1)
-  detect.js       the object, its outline, the 3-second hold        (stage 2)
-  capture.js      frames as it turns, blur/redundancy rejection     (stage 3)
-  reconstruct.js  the browser's end of COLMAP, behind server.py      (stage 4)
-  server.py       the Mac's end: COLMAP, the model files, the list   (stage 4)
-  server.command  double-click to start it (port 8791)
-  viewer.js       WebGL: orbit, zoom, the textured mesh             (stage 5)
-  library.js      the saved scans, in IndexedDB                     (stage 6)
+  index.js        the app: camera, the two corners, the states, the buttons, the pinch targets
+  camera.js       getUserMedia, device list, error text
+  capture.js      the background, the object's mask in every look, the frames as it turns
+  hull.js         the visual hull: voxels carved from the masks, surface nets, vertex colours
+  viewer.js       WebGL: the mesh, turning by itself
+  library.js      the saved scans, in IndexedDB (the mesh itself is in the record)
   scanner.css     the app's own styles — SAM's tokens, nothing else
 ```
 
 ## Running it
 
 1. `serve.command` in the repo root → `http://localhost:8000`
-2. `scanner/server.command` → the scanner API on `http://127.0.0.1:8791` (needs
-   `brew install colmap`; without COLMAP the mirror says so instead of pretending)
-3. open the SCANNER tile in the app library
+2. open the SCANNER tile in the app library
 
-Everything stays on the Mac: the frames go to `127.0.0.1:8791`, COLMAP runs in
-`scanner/data/scans/<id>/` (gitignored), the model comes back to the mirror and is saved in
-the browser's IndexedDB.
+Nothing else to start: the model is built in the browser.
 
-## Stages
+## What happens, in order
 
-- [x] **1 — camera interface.** Live feed, camera switch when there is more than one camera,
-      every camera error in words. The scanner shares SAM's mirror stream when it wants the
-      same camera, so the device is never opened twice.
-- [x] **2 — object detection.** The camera stands still, so the frame before the object was
-      there is the background. A 128 px copy of the **unflipped** camera frame is compared with
-      a slowly-learning background model; the biggest difference-blob near the centre is the
-      object. It gets an **outline** (`#scan .sc-box`) and everything outside it dims. When the
-      box holds — centre within `STAB_MOVE` 4 % of the frame, sides within `STAB_SIZE` 14 % —
-      for `STABLE_MS` **3 s**, the scan starts by itself. (The glass shows the **flipped**
-      picture; only the stylesheet flips it, so detection, capture and COLMAP all work on the
-      camera's own frame.)
-- [x] **3 — automatic capture.** Every 300 ms a frame is offered: rejected if the object's
-      Laplacian variance is under `SHARP_MIN` (blurred) or if its 16×16 descriptor is within
-      `NOVEL_MIN` of the last accepted one (it did not turn). The scan ends by itself when the
-      object comes full circle (`RETURN_MAX` against the first frame, after `MIN_FRAMES` 12) or
-      at `TARGET_FRAMES` 40, or when **Finish scanning** is pinched.
-- [x] **4 — 3D reconstruction.** `server.py` writes the frames out and runs COLMAP:
-      `feature_extractor → exhaustive_matcher → mapper → image_undistorter →
-      patch_match_stereo → stereo_fusion → poisson_mesher → texture_mesh`. The mirror polls
-      `/scan/status`, shows the stage name and the bar, and reports a failure in words.
-- [x] **5 — model viewer.** A small WebGL viewer (OBJ + MTL + texture): the model turns by
-      itself, `nudge()` / `zoomBy()` / `reset()` are there for pinch buttons, and the canvas is
-      read for the library thumbnail.
-- [x] **6 — scan library.** IndexedDB (`sam-scanner` → `scans`) holds name, date, frames,
-      triangles, the model's file names and the thumbnail. The model files stay on the Mac and
-      are served back by `server.py`. A pinch on a row reopens the model; the `×` deletes it
-      from both.
+1. **the area.** Pinch two opposite corners of the part of the glass you will scan (a click
+   does the same with a pointer). The rectangle is projected back through `project()` into the
+   camera's own, unflipped frame, and everything outside it dims.
+2. **the background.** Leave the area empty for a second (`BG_WAIT_MS` 1000). Eight looks at
+   the empty area are averaged into the background.
+3. **the object.** Put it in the area — scanning starts by itself the moment something is in
+   there. Whatever differs from the background (`DIFF_ON` 32 mean |ΔRGB|) is the object: the
+   mask is cleaned with a 3×3 majority, the biggest blob only, holes filled and a pixel of
+   slack all round.
+4. **the turn.** A frame is kept every 260 ms when the object is sharp (Laplacian variance
+   ≥ `SHARP_MIN` 65 on the 0..255 scale), has turned since the last one (`NOVEL_MIN` 0.035)
+   and sits wholly inside the area. The scan ends by itself when the object comes round to its
+   first pose (`RETURN_MAX` 0.03, after `MIN_FRAMES` 8) or at `TARGET_FRAMES` 36 — or when
+   **Finish scanning** is pinched.
+5. **the model.** `hull.js` carves a 64×64×· grid: a voxel survives only if it falls inside
+   every frame's outline (the object turned 2π·i/N for frame i). Surface nets turn what is left
+   into a smooth closed mesh, the field's gradient gives the normals, and each vertex is
+   painted from the frame that saw it most squarely. About a tenth of a second, in the tab.
+6. **the library.** The mesh, its size and a thumbnail go into IndexedDB (`sam-scanner` →
+   `scans`). A pinch on a row puts that model back in the viewer; `×` deletes it.
 
-## Photogrammetry engine
+## What the visual hull is good at, and what it is not
 
-**COLMAP** (`brew install colmap`, bottle 4.2.1) — the only one of the four that both works
-reliably on macOS and can be driven from the command line without a GUI:
+The hull is the intersection of the outlines, so it is exact for anything convex and rounded,
+and it fills in concave parts (a mug's handle reads, its inside does not). It also assumes the
+object turned **in place** about the vertical axis through the middle of the area: keep it
+there, well inside the picked area, and turn it slowly. A hand in the frame is part of the
+hull, so hold the object from below or behind the area if you can.
 
-- Meshroom / AliceVision: no current macOS builds; it is a Windows/Linux app.
-- OpenMVG + OpenMVS: source builds only, and OpenMVS needs a hand-rolled CMake toolchain here.
-- COLMAP ships every step the scanner needs as a subcommand.
+## Numbers to tune on a real object
 
-`texture_mesh` writes the OBJ + MTL + texture PNG the viewer reads directly, so there is no
-glTF conversion step. If a COLMAP version renames its texturing arguments, that one line in
-`build_steps()` is the only thing to change — `collect_model()` finds what it wrote by
-extension.
-
-## Not built yet
-
-- COLMAP is not installed on the Mac yet — the app reports that instead of failing silently.
-- The viewer is a small WebGL orbit camera, not Three.js: the mirror runs offline and one
-  textured mesh does not need a 600 kB library.
-- The viewer needs a camera on the same machine as `server.py`; an https page on the iPad
-  cannot reach `http://127.0.0.1:8791`.
+- `capture.js` — `DIFF_ON` (32) if the room is noisy or the object is close to the wall's
+  colour, `SHARP_MIN` (65), `NOVEL_MIN` (0.035), `TARGET_FRAMES` (36).
+- `hull.js` — `GX`/`GZ` (64) for more or less detail; the cost is cubic.

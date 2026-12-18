@@ -1,9 +1,9 @@
 /* SAM — Scanner · scan library (stage 6)
 
-   The index of the scans in IndexedDB (name, date, frames, triangles, the model's file names
-   and a thumbnail), so the tab can be closed and the scans are still listed. The model files
-   themselves stay on the Mac under scanner/data/scans/<id>/ and are served by server.py — a
-   model is megabytes of OBJ and texture, not something to keep twice. */
+   The index of the scans in IndexedDB (name, date, frames, triangles, the mesh itself and a
+   thumbnail), so the tab can be closed and the scans are still listed. The mesh is a few
+   hundred kilobytes of typed arrays and IndexedDB takes them as they are — nothing is stored
+   twice and nothing goes to a server. */
 
 const DB_NAME = 'sam-scanner';
 const DB_VER  = 1;

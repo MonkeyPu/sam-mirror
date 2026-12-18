@@ -560,7 +560,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v2.32</span></div>
+  <div id="mark">SAM<span id="ver">v2.33</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -677,7 +677,7 @@
 <script type="module">
 import { FilesetResolver, HandLandmarker, PoseLandmarker }
   from "./vendor/mediapipe/vision_bundle.js";
-// the Scanner app — camera, detection, capture, reconstruction and the 3D viewer live in
+// the Scanner app — camera, capture, the visual hull and the 3D viewer live in
 // scanner/, imported here and opened from its tile in the app library
 import { createScanner } from "./scanner/index.js";
 
@@ -3693,11 +3693,10 @@ async function refreshHealthApp(){
 
 /* ---------- v2.29/v2.30: the SCANNER app
 
-   The app itself lives in scanner/, one module per stage: camera.js (getUserMedia, devices,
-   error text), detect.js (the object and its outline), capture.js (frames on rotation),
-   reconstruct.js (COLMAP on the Mac, behind scanner/server.py), viewer.js (the model),
-   library.js (saved scans in IndexedDB) and index.js (the screen, the buttons, the pinch
-   targets). It has no window of its own either: the mirror stays on the glass and only the
+   The app itself lives in scanner/, one module per job: camera.js (getUserMedia, devices,
+   error text), capture.js (the background, the object's mask, the frames as it turns),
+   hull.js (the visual hull, built in this tab), viewer.js (the model), library.js (saved
+   scans in IndexedDB) and index.js (the screen, the buttons, the pinch targets). It has no window of its own either: the mirror stays on the glass and only the
    scanner's buttons, its status, the outline and its two cards float over it — all of them
    inside the 12 % inset a hand can reach, and every one a pinch target, so it never needs a
    cursor.

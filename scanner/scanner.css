@@ -85,10 +85,17 @@
 #scan .sc-box i.c2{right:-3px; top:-3px; border-left:none; border-bottom:none; border-radius:0 7px 0 0}
 #scan .sc-box i.c3{right:-3px; bottom:-3px; border-left:none; border-top:none; border-radius:0 0 7px 0}
 #scan .sc-box i.c4{left:-3px; bottom:-3px; border-right:none; border-top:none; border-radius:0 0 0 7px}
-/* locked: the object has held for three seconds and the scan has started */
+/* locked: the object is in the area and the scan is running */
 #scan .sc-box.lock{border-color:#30D158; box-shadow:0 0 26px rgba(48,209,88,.55),
   inset 0 0 22px rgba(48,209,88,.16)}
 #scan .sc-box.lock i{border-color:#30D158}
+
+/* the first corner of the area, while the second one is being picked */
+#scan .sc-pt{position:absolute; width:24px; height:24px; margin:-12px 0 0 -12px;
+  border-radius:50%; border:2.5px solid var(--ink); pointer-events:none;
+  box-shadow:0 0 0 3px rgba(0,0,0,.85), 0 0 22px rgba(105,242,255,.6),
+             inset 0 0 10px rgba(105,242,255,.35)}
+#scan .sc-pt[hidden]{display:none}
 
 /* a camera of its own — the CAM button picked one that is not the mirror's. SAM's feed cannot
    show it, so the scanner hangs its own viewfinder card in the middle of the glass (a card, not
