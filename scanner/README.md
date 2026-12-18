@@ -28,11 +28,11 @@ Nothing else to start: the model is built in the browser.
 
 ## What happens, in order
 
-1. **the area.** Pinch two opposite corners of the part of the glass you will scan (a click
-   does the same with a pointer). The pick only arms once the hands have been open for
-   `PICK_ARM_MS` 250 — the pinch that pressed the SCANNER tile in the library is still
-   closed when the app opens, and it must not become a corner by itself; the same goes for
-   the next corner, which is a fresh pinch after the fingers open. The rectangle is projected
+1. **the area.** Click two opposite corners of the part of the glass you will scan: one click
+   drops a dot, the rectangle follows the pointer, the second click sets it. This is the one
+   thing in the app that is not a gesture — no pinch can place a corner, so hands moving in
+   front of the camera never grow a rectangle by themselves. Clicks within `PICK_OPEN_GRACE`
+   350 ms of opening or of the previous corner are ignored. The rectangle is projected
    back through `project()` into the camera's own, unflipped frame, and everything outside it
    dims.
 2. **the background.** Leave the area empty for a second (`BG_WAIT_MS` 1000). Eight looks at
