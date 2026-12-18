@@ -20,7 +20,7 @@
 import { buildHull } from './mesh.js';
 import { createViewer } from './view.js';
 
-export const SCANNER_VERSION = '3.0';
+export const SCANNER_VERSION = '3.1';
 
 const M = 128;              // the area is read into a 128×128 canvas
 const BG_WAIT_MS = 1000;    // an empty second between the area and the background
@@ -68,6 +68,7 @@ export function createScanner(opts = {}){
   const flash = opts.flash || (() => {});
   const feed = opts.videoEl || null;              // the mirror's own camera element
   const project = opts.project || ((nx, ny) => ({ x: nx, y: ny }));
+  const handPoint = opts.handPoint || null;   // a hand → the pinch point in the stage's own pixels
   if (!feed) throw new Error('createScanner needs the mirror\'s video element');
 
   /* ---------- the layer on the glass ---------- */
@@ -90,10 +91,10 @@ export function createScanner(opts = {}){
       <button class="sk-btn sk-go" data-k="finish" hidden>Finish scanning</button>
       <button class="sk-btn" data-k="again" hidden>New scan</button>
     </div>
+    <div class="sk-box" data-k="box" hidden>
+      <i class="tl"></i><i class="tr"></i><i class="br"></i><i class="bl"></i>
+    </div>
     <div class="sk-pick" data-k="pick" hidden>
-      <div class="sk-box" data-k="box" hidden>
-        <i class="tl"></i><i class="tr"></i><i class="br"></i><i class="bl"></i>
-      </div>
       <div class="sk-pt" data-k="pt" hidden></div>
       <div class="sk-hint" data-k="hint"></div>
     </div>
@@ -229,10 +230,10 @@ export function createScanner(opts = {}){
     corner = null;
     ptEl.hidden = true; boxEl.hidden = true;
     pickEl.hidden = false;
-    hintEl.textContent = 'click two spots — they are opposite corners of the area';
+    hintEl.textContent = 'pinch two spots — they are opposite corners of the area';
     calibrate();
     setPill('pick the area', 'busy');
-    setNote('click two spots on the screen: the rectangle between them is the area to scan');
+    setNote('pinch two spots on the glass: the rectangle between them is the area to scan');
     setPercent(0);
     setPct('');
     syncButtons();
@@ -246,25 +247,39 @@ export function createScanner(opts = {}){
     boxEl.hidden = false;
   }
 
-  pickEl.addEventListener('pointerdown', e => {
+  /* a point the hand tracker gives (the stage's own layout, turned 90° in portrait) → the
+     point on the screen this layer is fixed to */
+  function toScreen(p){
+    const sr = stage.getBoundingClientRect();
+    const turned = stage.offsetWidth && stage.offsetHeight &&
+      Math.abs(sr.width - stage.offsetHeight) < 2 && Math.abs(sr.height - stage.offsetWidth) < 2;
+    return turned ? { x: p.y, y: window.innerHeight - p.x } : { x: p.x, y: p.y };
+  }
+
+  /* one corner: a dot on the first, the rectangle between the two on the second */
+  function placeCorner(x, y){
     if (st.mode !== 'pick') return;
-    e.preventDefault();
-    const x = e.clientX, y = e.clientY;
     if (!corner){
       corner = { x, y };
       ptEl.style.left = x + 'px'; ptEl.style.top = y + 'px'; ptEl.hidden = false;
       paintBox(x, y, x, y);
       hintEl.textContent = 'now the opposite corner';
-      setNote('now click the opposite corner');
+      setNote('now pinch the opposite corner');
       return;
     }
     if (Math.abs(x - corner.x) < PICK_MIN || Math.abs(y - corner.y) < PICK_MIN){
-      setNote('that is the same spot — click the opposite corner, further away');
+      setNote('that is the same spot — pinch the opposite corner, further away');
       return;
     }
     const a = corner, b = { x, y };
     paintBox(a.x, a.y, b.x, b.y);
     setArea(a, b);
+  }
+
+  pickEl.addEventListener('pointerdown', e => {
+    if (st.mode !== 'pick') return;
+    e.preventDefault();
+    placeCorner(e.clientX, e.clientY);
   });
 
   pickEl.addEventListener('pointermove', e => {
@@ -283,8 +298,8 @@ export function createScanner(opts = {}){
     if (nw < 0.06 || nh < 0.06){
       corner = null; ptEl.hidden = true; boxEl.hidden = true;
       pickEl.hidden = false;
-      hintEl.textContent = 'click two spots — they are opposite corners of the area';
-      setNote('that area is outside the camera\'s picture — click inside the picture');
+      hintEl.textContent = 'pinch two spots — they are opposite corners of the area';
+      setNote('that area is outside the camera\'s picture — pinch inside the picture');
       return;
     }
     st.area = { nx, ny, nw, nh };
@@ -655,6 +670,19 @@ export function createScanner(opts = {}){
     add(closeBtn,  { name: 'SCANNER: CLOSE', draggable: false, press(){ close(); } });
     add(finishBtn, { name: 'SCANNER: FINISH', draggable: false, press(){ finishNow(); } });
     add(againBtn,  { name: 'SCANNER: NEW SCAN', draggable: false, press(){ restart(); } });
+    // while picking, the whole glass is the target: a pinch anywhere is a corner, and the
+    // scanner's own buttons above still win over it
+    if (st.mode === 'pick' && handPoint){
+      const w = stage.offsetWidth || 1, h = stage.offsetHeight || 1;
+      out.push({ x: w / 2, y: h / 2, rw: w / 2, rh: h / 2,
+        item: { name: 'SCANNER: AREA', draggable: false, press(hand){
+          if (st.mode !== 'pick' || !hand) return;
+          const p = handPoint(hand);
+          if (!p) return;
+          const s = toScreen(p);
+          placeCorner(s.x, s.y);
+        } } });
+    }
     return out;
   }
 

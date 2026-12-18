@@ -560,7 +560,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.0</span></div>
+  <div id="mark">SAM<span id="ver">v3.1</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -3727,6 +3727,7 @@ const scanApp = createScanner({
   mirrorStream: () => video.srcObject || null,
   videoEl: video,
   project,
+  handPoint: t => pinchTips(t),
 });
 
 function openScanner(){
