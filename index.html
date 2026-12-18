@@ -560,7 +560,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.1</span></div>
+  <div id="mark">SAM<span id="ver">v3.2</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -2012,6 +2012,7 @@ const hud = {
   grab: null, size: null, throw: null,
   glide: new Map(),          // item -> { x0, y0, s0, tx, ty, ts, t0, dur } while it glides home
   holds: new Map(),          // track idx -> { item, p0 } : the element a hand is pinching, at the point it landed
+  spent: new Set(),          // track idx whose pinch already pressed something: it presses nothing more until the fingers open
   pinches: new Map(),        // track idx -> true while that hand's pinch is closed (CLICK edge)
   items: [
     { el: clockEl, name: 'CLOCK' },
@@ -2318,6 +2319,7 @@ function targetAt(list, p){
 function firePress(item, hand, now){
   if (now - (item.lastPress ?? -1e9) < PRESS_COOL) return;
   item.lastPress = now;
+  if (hand) hud.spent.add(hand.idx);            // one press per pinch, even if the press empties hud.holds
   if (item.press) item.press(hand);
 }
 
@@ -2420,6 +2422,8 @@ function updateHud(now, dt){
   // a hand that left the frame lets go of whatever it was pinching
   for (const idx of [...hud.holds.keys()])
     if (!live.some(t => t.idx === idx)) hud.holds.delete(idx);
+  for (const idx of [...hud.spent])
+    if (!live.some(t => t.idx === idx)) hud.spent.delete(idx);
 
   trackPinchClicks(live, now);       // every pinch — button or empty stage — leaves its circle
   updateLibrary(live, now);          // the two-hand diamond → rectangle opens the app library
@@ -2482,6 +2486,12 @@ function updateHud(now, dt){
   for (const t of live){
     if (hud.grab && t.idx === hud.grab.idx) continue;
     if (hud.size && t.idx === hud.size.idx) continue;       // that hand is sizing a held item
+    // the pinch that pressed something is done: opening the scanner from its tile empties the
+    // holds, and without this the same closed pinch would press the scanner's area at once
+    if (hud.spent.has(t.idx)){
+      if (pinchRatio(t) > GRAB_OFF) hud.spent.delete(t.idx);   // fingers open: the next pinch is new
+      continue;
+    }
 
     if (t.fist){
       hud.holds.delete(t.idx);
@@ -2796,7 +2806,7 @@ function setTracking(on, now){
   trkDot.classList.toggle('hide', on);        // the red dot shows while tracking is OFF
   flick.lockUntil = now + FLICK_LOCK_MS;      // no toggle straight back
   if (!on){
-    hud.grab = null; hud.size = null; hud.holds.clear(); hud.pinches.clear();
+    hud.grab = null; hud.size = null; hud.holds.clear(); hud.pinches.clear(); hud.spent.clear();
     fx.clicks.length = 0;
   }
   actionFlash(on ? 'TRACKING ON' : 'TRACKING OFF');

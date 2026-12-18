@@ -20,7 +20,7 @@
 import { buildHull } from './mesh.js';
 import { createViewer } from './view.js';
 
-export const SCANNER_VERSION = '3.1';
+export const SCANNER_VERSION = '3.2';
 
 const M = 128;              // the area is read into a 128×128 canvas
 const BG_WAIT_MS = 1000;    // an empty second between the area and the background
