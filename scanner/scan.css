@@ -1,0 +1,114 @@
+/* SAM — Scanner (rebuilt 2026-12-18, v3.0) — the styles for scanner/app.js
+   Everything is fixed to the WINDOW, never to the mirror's #stage: the stage turns 90° in
+   portrait and this layer must not turn with it. */
+
+#scan3{
+  position:fixed; left:0; top:0; width:100vw; height:100vh;
+  z-index:60; pointer-events:none;
+  color:#fff; -webkit-user-select:none; user-select:none;
+  --ink:#69F2FF;
+}
+#scan3[hidden]{ display:none; }
+#scan3 [hidden]{ display:none !important; }
+#scan3 *{ box-sizing:border-box; }
+
+/* ---------- the picker: covers the whole screen, takes every click as a corner ---------- */
+#scan3 .sk-pick{
+  position:fixed; inset:0; z-index:62;
+  pointer-events:auto; cursor:crosshair; touch-action:none;
+}
+#scan3 .sk-pt{
+  position:fixed; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%;
+  background:var(--ink); box-shadow:0 0 16px rgba(105,242,255,.95), 0 0 3px #fff;
+}
+#scan3 .sk-box{
+  position:fixed; border:1.5px dashed rgba(105,242,255,.95); border-radius:6px;
+  background:rgba(105,242,255,.10);
+  box-shadow:0 0 28px rgba(105,242,255,.35), inset 0 0 34px rgba(105,242,255,.10);
+}
+#scan3 .sk-box i{ position:absolute; width:13px; height:13px; border:2px solid var(--ink); }
+#scan3 .sk-box i.tl{ left:-3px;  top:-3px;    border-right:0; border-bottom:0; }
+#scan3 .sk-box i.tr{ right:-3px; top:-3px;    border-left:0;  border-bottom:0; }
+#scan3 .sk-box i.br{ right:-3px; bottom:-3px; border-left:0;  border-top:0; }
+#scan3 .sk-box i.bl{ left:-3px;  bottom:-3px; border-right:0; border-top:0; }
+#scan3 .sk-hint{
+  position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 96px);
+  transform:translateX(-50%); white-space:nowrap;
+  padding:9px 18px; border-radius:999px;
+  background:rgba(10,14,18,.72); border:.5px solid rgba(255,255,255,.16);
+  -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+  font-size:13px; letter-spacing:.08em; color:rgba(255,255,255,.92);
+}
+
+/* ---------- what the scanner is doing ---------- */
+#scan3 .sk-stat{
+  position:fixed; left:50%; top:calc(env(safe-area-inset-top) + 18px);
+  transform:translateX(-50%); z-index:68;
+  width:min(540px, 82vw); padding:14px 20px 13px; border-radius:25px;
+  background:rgba(12,16,20,.64); border:.5px solid rgba(255,255,255,.15);
+  -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
+  box-shadow:0 22px 64px rgba(0,0,0,.55), inset 0 .5px 0 rgba(255,255,255,.08);
+}
+#scan3 .sk-pill{
+  display:inline-block; font-size:11px; letter-spacing:.24em; text-transform:uppercase;
+  color:var(--ink);
+}
+#scan3 .sk-pill.err{ color:#ff7b7b; }
+#scan3 .sk-prog{
+  height:3px; margin:10px 0 9px; border-radius:2px;
+  background:rgba(255,255,255,.12); overflow:hidden;
+}
+#scan3 .sk-prog i{
+  display:block; height:100%; width:0; border-radius:2px;
+  background:linear-gradient(90deg, #69F2FF, #8AFFD6);
+  box-shadow:0 0 12px rgba(105,242,255,.6);
+  transition:width .18s linear;
+}
+#scan3 .sk-foot{
+  display:flex; gap:12px; align-items:baseline;
+  font-size:12.5px; line-height:1.35; color:rgba(255,255,255,.74);
+}
+#scan3 .sk-pct{ font-variant-numeric:tabular-nums; color:rgba(255,255,255,.5); }
+#scan3 .sk-note{ flex:1; }
+#scan3 .sk-note.bad{ color:#ffbcbc; }
+
+/* ---------- the buttons ---------- */
+#scan3 .sk-ctl{
+  position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 22px);
+  transform:translateX(-50%); z-index:66;
+  display:flex; gap:10px; align-items:center; pointer-events:none;
+}
+#scan3 .sk-btn, #scan3 .sk-round{
+  pointer-events:auto; cursor:pointer; font:inherit; color:#fff;
+  background:rgba(14,18,22,.72); border:.5px solid rgba(255,255,255,.18);
+  -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
+  box-shadow:0 12px 34px rgba(0,0,0,.5);
+}
+#scan3 .sk-btn{
+  padding:12px 22px; border-radius:999px;
+  font-size:12.5px; letter-spacing:.16em; text-transform:uppercase;
+}
+#scan3 .sk-btn.sk-go{ border-color:rgba(105,242,255,.55); color:var(--ink); }
+#scan3 .sk-round{
+  width:46px; height:46px; padding:0; border-radius:50%;
+  display:grid; place-items:center;
+}
+#scan3 .sk-round svg{ width:18px; height:18px; }
+#scan3 .sk-btn:active, #scan3 .sk-round:active{ transform:scale(.96); }
+
+/* ---------- the model, in front of you ---------- */
+#scan3 .sk-model{
+  position:fixed; inset:0; z-index:64; pointer-events:none;
+  display:grid; place-items:center;
+}
+#scan3 .sk-canvas{
+  display:block;
+  width:min(74vmin, 74vh); height:min(74vmin, 74vh);
+  filter:drop-shadow(0 30px 60px rgba(0,0,0,.6));
+}
+
+/* ---------- which build is on the glass ---------- */
+#scan3 .sk-ver{
+  position:fixed; right:14px; top:calc(env(safe-area-inset-top) + 14px); z-index:68;
+  font-size:10px; letter-spacing:.22em; color:rgba(255,255,255,.34);
+}

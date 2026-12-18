@@ -1,13 +1,13 @@
 /* SAM — Scanner · the model viewer
 
-   A small WebGL viewer for a mesh of triangles with a colour on every vertex. Deliberately not
-   Three.js: the mirror runs with no internet and 600 kB is a lot to carry for one model. What
-   it needs is an orbit camera, a headlight and one interleaved buffer.
+   A small WebGL viewer for a mesh of coloured triangles — deliberately not Three.js: the mirror
+   runs with no internet and 600 kB is a lot to carry for one model. An orbit camera, a
+   headlight and one interleaved buffer is all it needs.
 
-   The model turns by itself (the mirror is touched with pinches, not with a cursor);
-   nudge() / zoomBy() / reset() are there if a gesture ever wants to move it.
+   The model turns by itself (the mirror is touched with pinches, not with a cursor); nudge(),
+   zoomBy() and reset() are there if a gesture ever wants to move it.
 
-   loadMesh() takes what hull.js (or a record from the library) hands over:
+   loadMesh() takes what mesh.js hands over:
      { positions: Float32Array(n·3), normals: Float32Array(n·3),
        colors: Uint8Array(n·3), indices: Uint32Array } — 0..255 colour, y up, ±0.5 box.
 */
@@ -26,17 +26,16 @@ function perspective(aspect, near, far){
     0, 0, 2 * far * near * nf, 0,
   ]);
 }
-function modelView(yaw, pitch, dist, scale){
+function modelView(yaw, pitch, dist){
   const cy = Math.cos(yaw),  sy = Math.sin(yaw);
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   const R00 = cy,      R01 = 0,  R02 = sy;
   const R10 = sp * sy, R11 = cp, R12 = -sp * cy;
   const R20 = -cp * sy, R21 = sp, R22 = cp * cy;
-  const s = scale;
   return new Float32Array([
-    R00 * s, R10 * s, R20 * s, 0,
-    R01 * s, R11 * s, R21 * s, 0,
-    R02 * s, R12 * s, R22 * s, 0,
+    R00, R10, R20, 0,
+    R01, R11, R21, 0,
+    R02, R12, R22, 0,
     0, 0, -dist, 1,
   ]);
 }
@@ -71,9 +70,9 @@ function shader(gl, type, src){
 
 export function createViewer(host){
   const cv = document.createElement('canvas');
-  cv.className = 'sc-canvas';
+  cv.className = 'sk-canvas';
   host.appendChild(cv);
-  const gl = cv.getContext('webgl', { antialias: true, alpha: true, preserveDrawingBuffer: true }) ||
+  const gl = cv.getContext('webgl', { antialias: true, alpha: true }) ||
              cv.getContext('experimental-webgl');
   if (!gl) return { ok: false, why: 'this browser has no WebGL, so the model cannot be shown' };
 
@@ -100,13 +99,14 @@ export function createViewer(host){
 
   function sizeCanvas(){
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, Math.round(host.clientWidth * dpr));
-    const h = Math.max(1, Math.round(host.clientHeight * dpr));
+    const w = Math.max(1, Math.round((cv.clientWidth || host.clientWidth || 1) * dpr));
+    const h = Math.max(1, Math.round((cv.clientHeight || host.clientHeight || 1) * dpr));
     if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
     gl.viewport(0, 0, cv.width, cv.height);
   }
 
   function draw(){
+    if (!alive) return;
     sizeCanvas();
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -115,7 +115,7 @@ export function createViewer(host){
     gl.disable(gl.CULL_FACE);
 
     const aspect = cv.width / Math.max(1, cv.height);
-    gl.uniformMatrix4fv(loc.mv, false, modelView(yaw, pitch, DIST / zoom, 1));
+    gl.uniformMatrix4fv(loc.mv, false, modelView(yaw, pitch, DIST / zoom));
     gl.uniformMatrix4fv(loc.p, false, perspective(aspect, 0.05, 40));
 
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -186,7 +186,6 @@ export function createViewer(host){
     zoomBy(f){ zoom = Math.max(0.5, Math.min(3.5, zoom * f)); draw(); },
     reset(){ yaw = 0.6; pitch = 0.35; zoom = 1; draw(); },
     spin(on){ spin = !!on; },
-    snapshot(){ try { return cv.toDataURL('image/jpeg', 0.8); } catch (e){ return null; } },
     destroy(){
       alive = false; stop();
       try { gl.deleteBuffer(buf); } catch (e){}

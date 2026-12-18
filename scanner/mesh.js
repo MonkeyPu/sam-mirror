@@ -1,22 +1,21 @@
-/* SAM — Scanner · the visual hull (the model itself)
+/* SAM — Scanner · the carving (the 3D model itself)
 
-   Nothing leaves the tab and no server is involved: the shape is carved out of the masks that
-   capture.js kept, right here in the browser.
+   Nothing leaves the tab and no server is involved: the shape is cut out of the outlines the
+   scanner kept, right here in the browser.
 
-   The object turns in front of a camera that does not move, so every frame is the object seen
-   from one side — known only by its outline. A point in space can belong to the object only if
-   it is inside EVERY outline it would appear in: each frame throws away every voxel outside
-   that frame's mask. What is left is the visual hull, a decent model of anything that is not
-   too concave.
+   The object turns in front of a camera that does not move, so every kept frame is the object
+   seen from one side — known only by its outline. A point in space can belong to the object
+   only if it lies inside EVERY outline it would appear in, so each frame throws away every
+   voxel outside that frame's mask. What survives is the visual hull: a good model of anything
+   that is not too deeply concave.
 
    The frames are one full turn, so frame i is the object turned 2π·i / N. The area the user
-   picked is the turning envelope: X and Z span its width, Y its height (aspect kept, so a tall
-   area gives a tall model — world units are the area's own pixels).
+   picked is the turning envelope — X and Z span its width, Y its height (aspect kept, so a tall
+   area gives a tall model).
 
-   Voxels become a mesh through surface nets (smooth, closed, no tables), the field's own
-   gradient gives the normals, and every vertex is painted from the frame that saw it most
-   squarely. Coordinates handed back are centred and scaled to a ±0.5 box, the way the viewer
-   wants every model to look the same size.
+   Voxels become a mesh through surface nets, the field's own gradient gives the normals, and a
+   vertex is painted from the frame that saw it most squarely. What comes back is centred and
+   scaled into a ±0.5 box, so every model shows at the same size.
 */
 
 const GX = 64;                 // voxels across the area's width
@@ -26,8 +25,8 @@ const MIN_SOLID = 24;          // fewer voxels than this and there is no object
 export function buildHull(frames, aspect){
   const N = frames.length;
   if (!N || N < 3) throw new Error('not enough views to build a model');
-  const M = Math.round(Math.sqrt(frames[0].mask.length));
-  const a = Math.max(0.3, Math.min(3, aspect || 1));          // area height / width
+  const M = Math.round(Math.sqrt(frames[0].mask.length));      // the mask is M × M
+  const a = Math.max(0.3, Math.min(3, aspect || 1));           // area height / width
   const GY = Math.max(16, Math.min(112, Math.round(GX * a)));
 
   /* ---------- 1 · carve: keep only what every outline explains ---------- */
@@ -194,14 +193,14 @@ export function buildHull(frames, aspect){
     let nx = -(sampleField(gx + E, gy, gz) - sampleField(gx - E, gy, gz));
     let ny = -(sampleField(gx, gy + E, gz) - sampleField(gx, gy - E, gz));
     let nz = -(sampleField(gx, gy, gz + E) - sampleField(gx, gy, gz - E));
-    const len = Math.hypot(nx, ny, nz) || 1;
-    nrm[v * 3] = nx / len; nrm[v * 3 + 1] = ny / len; nrm[v * 3 + 2] = nz / len;
+    const len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    nx /= len; ny /= len; nz /= len;
+    nrm[v * 3] = nx; nrm[v * 3 + 1] = ny; nrm[v * 3 + 2] = nz;
   }
 
-  /* ---------- 5 · world positions and the colour of every vertex ---------- */
+  /* ---------- 5 · colours: every vertex wears the frame that faced it most squarely ---------- */
   const pos = new Float32Array(nv * 3);
   const col = new Uint8Array(nv * 3);
-
   const cs = new Float32Array(N), sn = new Float32Array(N);
   for (let i = 0; i < N; i++){
     const th = 2 * Math.PI * i / N;

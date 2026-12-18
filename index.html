@@ -542,7 +542,7 @@
   #boot{z-index:9}
 </style>
 <!-- the Scanner app: its own stylesheet, its own folder (scanner/) -->
-<link rel="stylesheet" href="./scanner/scanner.css">
+<link rel="stylesheet" href="./scanner/scan.css">
 </head>
 <body>
 
@@ -560,7 +560,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v2.37</span></div>
+  <div id="mark">SAM<span id="ver">v3.0</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -677,9 +677,9 @@
 <script type="module">
 import { FilesetResolver, HandLandmarker, PoseLandmarker }
   from "./vendor/mediapipe/vision_bundle.js";
-// the Scanner app — camera, capture, the visual hull and the 3D viewer live in
-// scanner/, imported here and opened from its tile in the app library
-import { createScanner } from "./scanner/index.js";
+// the Scanner app — the area, the background, the look and the flow (app.js), the carving
+// (mesh.js) and the 3D viewer (view.js) live in scanner/, opened from its tile in the library
+import { createScanner } from "./scanner/app.js";
 
 // MediaPipe is vendored in vendor/mediapipe/ — the JS bundle, the wasm and both models
 // (hand + pose) — so the mirror boots and tracks hands with no internet at all
@@ -3702,20 +3702,24 @@ async function refreshHealthApp(){
   }
 }
 
-/* ---------- v2.29/v2.30: the SCANNER app
+/* ---------- the SCANNER app — rebuilt from scratch 2026-12-18 (v3.0)
 
-   The app itself lives in scanner/, one module per job: camera.js (getUserMedia, devices,
-   error text), capture.js (the background, the object's mask, the frames as it turns),
-   hull.js (the visual hull, built in this tab), viewer.js (the model), library.js (saved
-   scans in IndexedDB) and index.js (the screen, the buttons, the pinch targets). It has no window of its own either: the mirror stays on the glass and only the
-   scanner's buttons, its status, the outline and its two cards float over it — all of them
-   inside the 12 % inset a hand can reach, and every one a pinch target, so it never needs a
-   cursor.
+   The app itself lives in scanner/, three modules:
+     app.js    the camera, the two-click area, the background, the look, the flow
+     mesh.js   the carving: the outlines become one 3D shape (the visual hull)
+     view.js   the WebGL viewer the model turns in
+   and scan.css styles them. It has no window of its own: the mirror stays on the glass and
+   only the scanner's cards and buttons float over it. The layer is fixed to the WINDOW, not to
+   #stage, so the mirror's 90° turn never moves it.
 
-   The scanner borrows SAM's mirror stream and SAM's own feed element when it wants the same
-   camera, so the device is never opened twice and the mirror keeps its picture; picking a
-   different camera in the CAM button opens its own stream into a floating viewfinder card and
-   stops it again when the app closes. */
+   The flow, exactly as Nadim described it: click two spots on the screen — the rectangle
+   between them is the area. Nothing places an area by itself. A second later the empty area is
+   photographed: that is the background. Then "put the object in the area", every look is
+   compared with the background, whatever is not the background is the object and is kept as a
+   view; after a full turn the views are carved into one model and it turns in front of you.
+
+   The scanner borrows SAM's mirror stream and SAM's own feed element, so the device is never
+   opened twice and the mirror keeps its picture. */
 const scanApp = createScanner({
   stage: stageEl,
   boxOf,
