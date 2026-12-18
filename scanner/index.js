@@ -31,6 +31,7 @@ import { createViewer } from './viewer.js';
 import * as library from './library.js';
 
 const PICK_MIN = 0.05;    // the two corners have to be this far apart (of the feed)
+const PICK_ARM_MS = 250;  // hands open this long before a pinch counts as a corner of the area
 const BUILD_MS = 60;      // let the "building" line paint before the hull runs
 
 export function createScanner(opts = {}){
@@ -41,6 +42,7 @@ export function createScanner(opts = {}){
   const mirrorStream = opts.mirrorStream || (() => null);
   const mirrorVideo  = opts.videoEl || null;      // SAM's own feed, already on the glass
   const project      = opts.project || ((nx, ny) => ({ x: nx, y: ny }));   // frame -> stage px
+  const pinching     = opts.pinching || (() => false);   // is a hand pinched right now?
   if (!stage) throw new Error('createScanner needs the #stage element');
 
   /* ---------- the floating layer on the mirror (no window of its own) ---------- */
@@ -97,6 +99,7 @@ export function createScanner(opts = {}){
     stream: null,
     own: false,
     ready: false,
+    armed: false,       // pick mode: the hands have been open since it opened, so a pinch is meant
     corners: [],
     area: null,         // { nx0, ny0, nx1, ny1, left, top, w, h } — frame + stage pixels
     pickedAt: 0,
@@ -105,6 +108,7 @@ export function createScanner(opts = {}){
   };
 
   let raf = 0, lastT = -1, libTargets = [], boxes = [];
+  let openSince = 0;                  // when the hands last opened while picking (see loop)
 
   /* ---------- small painters ---------- */
   function setPill(text, kind){
@@ -289,6 +293,7 @@ export function createScanner(opts = {}){
     if (st.mode !== 'pick' || !st.ready || !p) return;
     if (!st.corners.length){
       st.corners = [p];
+      st.armed = false; openSince = 0;      // the next corner is a pinch of its own, after the hands open
       paintPoint(p);
       setNote('now the opposite corner of the area');
       layout();
@@ -317,6 +322,8 @@ export function createScanner(opts = {}){
   /* ---------- 1 · picking the area ---------- */
   function beginPick(note){
     st.mode = 'pick';
+    st.armed = false;
+    openSince = 0;
     st.corners = [];
     st.area = null;
     st.frames = [];
@@ -534,6 +541,13 @@ export function createScanner(opts = {}){
   function loop(now){
     raf = requestAnimationFrame(loop);
     if (!st.open || !st.ready) return;
+    if (st.mode === 'pick' && !st.armed){
+      /* arm the pick the moment the hands are open, so the pinch that pressed the tile in the
+         library (or a hand the tracker re-numbered mid-pinch) can never place a corner */
+      if (pinching()) openSince = 0;
+      else if (!openSince) openSince = now;
+      else if (now - openSince >= PICK_ARM_MS){ st.armed = true; layout(); }
+    }
     const src = feed();
     if (!src || src.currentTime === lastT) return;
     lastT = src.currentTime;
@@ -613,8 +627,9 @@ export function createScanner(opts = {}){
                    rw: Math.max(12, b.width / 2), rh: Math.max(10, b.height / 2), item: t.item });
     }
     /* the whole glass is a target while the area is being picked — after the buttons, so a
-       button always wins */
-    if (st.mode === 'pick' && !st.libOpen && st.ready){
+       button always wins — and only once the hands have opened: opening the scanner from the
+       library leaves a pinch closed, and that pinch is not a corner */
+    if (st.mode === 'pick' && !st.libOpen && st.ready && st.armed){
       const b = boxOf(el);
       if (b.width && b.height)
         boxes.push({ x: b.left + b.width / 2, y: b.top + b.height / 2,

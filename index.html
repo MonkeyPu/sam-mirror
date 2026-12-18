@@ -560,7 +560,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v2.35</span></div>
+  <div id="mark">SAM<span id="ver">v2.36</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -761,6 +761,13 @@ function pinchRatio(t){
 }
 const PINCH_MIN = 0.15, PINCH_MAX = 1.10;          // closed … fully spread (0 % = the pinch threshold)
 const pinchPct = r => clamp01((r - PINCH_MIN) / (PINCH_MAX - PINCH_MIN));
+
+/* v2.36: is any hand pinching right now? The scanner asks this before it will take an area
+   corner: a pinch that was already closed when the scanner opened (the one that pressed its
+   tile in the library, or a hand the tracker re-numbered mid-pinch) is not a click on the glass */
+function anyPinching(){
+  return state.hands.some(t => t.fresh && pinchRatio(t) <= GRAB_OFF);
+}
 
 /* the settings panel: every switch that used to be a held finger count is now a press.
    Pinch an element to press it; keep the pinch closed on it and it starts dragging.
@@ -2631,10 +2638,21 @@ async function startCamera(){
     return false;
   }
   try{
-    const stream = await navigator.mediaDevices.getUserMedia({
+    const ask = navigator.mediaDevices.getUserMedia({
       audio:false,
       video:{ facingMode:{ ideal:'user' }, width:{ ideal:1280 }, height:{ ideal:720 }, frameRate:{ ideal:30 } }
     });
+    /* v2.36: getting nowhere used to look like a hang — the boot line stayed on "starting camera…"
+       while the browser waited on a camera prompt nobody could see (the permission is kept per
+       address, so localhost and 127.0.0.1 are two different answers). Say what is happening; the
+       request itself is left alone, so allowing the prompt later still opens the camera. */
+    const wait = setTimeout(() => {
+      bootMsg.innerHTML = 'waiting for the camera…<br>allow it if a prompt is showing — ' +
+        '<b>localhost</b> and <b>127.0.0.1</b> are two different addresses to the browser, ' +
+        'each with its own camera permission';
+    }, 6000);
+    let stream;
+    try { stream = await ask; } finally { clearTimeout(wait); }
     video.srcObject = stream;
     await video.play().catch(()=>{});
     if (!video.videoWidth) await new Promise(r => video.onloadedmetadata = r);
@@ -3712,6 +3730,7 @@ const scanApp = createScanner({
   mirrorStream: () => video.srcObject || null,
   videoEl: video,
   project,
+  pinching: anyPinching,
 });
 
 function openScanner(){

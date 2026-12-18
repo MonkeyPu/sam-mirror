@@ -21,7 +21,7 @@ scanner/
 
 ## Running it
 
-1. `serve.command` in the repo root → `http://localhost:8000`
+1. `serve.command` in the repo root → `http://127.0.0.1:8000/index.html`
 2. open the SCANNER tile in the app library
 
 Nothing else to start: the model is built in the browser.
@@ -29,8 +29,12 @@ Nothing else to start: the model is built in the browser.
 ## What happens, in order
 
 1. **the area.** Pinch two opposite corners of the part of the glass you will scan (a click
-   does the same with a pointer). The rectangle is projected back through `project()` into the
-   camera's own, unflipped frame, and everything outside it dims.
+   does the same with a pointer). The pick only arms once the hands have been open for
+   `PICK_ARM_MS` 250 — the pinch that pressed the SCANNER tile in the library is still
+   closed when the app opens, and it must not become a corner by itself; the same goes for
+   the next corner, which is a fresh pinch after the fingers open. The rectangle is projected
+   back through `project()` into the camera's own, unflipped frame, and everything outside it
+   dims.
 2. **the background.** Leave the area empty for a second (`BG_WAIT_MS` 1000). Eight looks at
    the empty area are averaged into the background.
 3. **the object.** The scan is running already: it says so and nothing waits to notice the
