@@ -33,10 +33,10 @@ Nothing else to start: the model is built in the browser.
    camera's own, unflipped frame, and everything outside it dims.
 2. **the background.** Leave the area empty for a second (`BG_WAIT_MS` 1000). Eight looks at
    the empty area are averaged into the background.
-3. **the object.** Put it in the area — scanning starts by itself the moment something is in
-   there. Whatever differs from the background (`DIFF_ON` 32 mean |ΔRGB|) is the object: the
-   mask is cleaned with a 3×3 majority, the biggest blob only, holes filled and a pixel of
-   slack all round.
+3. **the object.** The scan is running already: it says so and nothing waits to notice the
+   object. Put it in the area and every look is compared with the background — whatever
+   differs (`DIFF_ON` 32 mean |ΔRGB|) is the object: the mask is cleaned with a 3×3 majority,
+   the biggest blob only, holes filled and a pixel of slack all round.
 4. **the turn.** A frame is kept every 260 ms when the object is sharp (Laplacian variance
    ≥ `SHARP_MIN` 65 on the 0..255 scale), has turned since the last one (`NOVEL_MIN` 0.035)
    and sits wholly inside the area. The scan ends by itself when the object comes round to its

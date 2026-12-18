@@ -15,7 +15,7 @@
    What happens, in order:
      1. the camera opens; pinch (or click) two opposite corners of the area to scan
      2. leave the area empty for a second; the empty area is captured as the background
-     3. hang the object in the area — scanning starts by itself
+     3. put the object in the area — the scan is already running and tells you to
      4. frames are taken while the object turns; a full turn (or Finish scanning) ends it
      5. the masks are carved into one model in the browser and it turns in front of you
      6. the scan is saved to the library
@@ -91,7 +91,7 @@ export function createScanner(opts = {}){
 
   const st = {
     open: false,
-    mode: 'idle',       // idle | pick | learn | wait | scan | build | view | failed
+    mode: 'idle',       // idle | pick | learn | scan | build | view | failed
     devices: [],
     deviceId: null,
     stream: null,
@@ -209,9 +209,9 @@ export function createScanner(opts = {}){
     goBtn.textContent = m === 'scan' ? 'Finish scanning' : 'Try again';
     againBtn.hidden = m !== 'view';
     camBtn.hidden = !(m === 'pick' && st.devices.length > 1) || st.libOpen;
-    areaBtn.hidden = !(m === 'learn' || m === 'wait' || m === 'scan' || m === 'view' ||
+    areaBtn.hidden = !(m === 'learn' || m === 'scan' || m === 'view' ||
                        m === 'failed') || st.libOpen;
-    libBtn.hidden = !(m === 'pick' || m === 'learn' || m === 'wait' || m === 'scan' ||
+    libBtn.hidden = !(m === 'pick' || m === 'learn' || m === 'scan' ||
                       m === 'view' || m === 'failed' || st.libOpen);
     libBtn.textContent = st.libOpen ? 'Close library' : 'Library';
     layout();
@@ -343,24 +343,16 @@ export function createScanner(opts = {}){
     syncButtons();
   }
 
-  /* ---------- 3 · the background is in; wait for the object ---------- */
-  function beginWait(){
-    st.mode = 'wait';
-    cap.resetFrames();
-    paintBox(false);
-    setPill('background saved', 'ok');
-    setNote('put the object in the area — scanning starts by itself');
-    setProgress(0); setPct('0 frames');
-    flash('AREA SAVED');
-    syncButtons();
-  }
-
-  /* ---------- 4 · the object is there: scan as it turns ---------- */
+  /* ---------- 3 · the background is in: the scan runs from here, the object is put in by hand.
+     Nothing waits for the app to notice an object — every look is compared with the background
+     and whatever is not the background is the object ---------- */
   function beginScan(lk){
     st.mode = 'scan';
     cap.resetFrames();
+    paintBox(false);
     setPill('scanning', 'ok');
-    setNote('turn the object slowly, all the way round');
+    setNote('put the object in the area — turning it slowly, all the way round');
+    setProgress(0); setPct('0 frames');
     flash('SCANNING');
     syncButtons();
     if (lk){
@@ -380,7 +372,7 @@ export function createScanner(opts = {}){
     if (st.mode !== 'scan') return;
     const snap = cap.finish();
     if (snap.count < MIN_FRAMES){
-      beginWait();
+      beginScan(null);
       setNote(snap.count
         ? 'only ' + snap.count + ' frames — turn it all the way round'
         : 'nothing was captured — put the object in the area', true);
@@ -557,15 +549,7 @@ export function createScanner(opts = {}){
       setProgress(k);
       setPct('');
       setNote('capturing the empty area…');
-      if (k >= 1) beginWait();
-      return;
-    }
-
-    if (st.mode === 'wait'){
-      const lk = cap.look(src);
-      paintBox(lk.ok);
-      if (!lk.ok){ setNote(lk.why || 'put the object in the area'); return; }
-      beginScan(lk);
+      if (k >= 1) beginScan(null);
       return;
     }
 
@@ -573,7 +557,10 @@ export function createScanner(opts = {}){
       const lk = cap.look(src);
       paintBox(lk.ok);
       if (!lk.ok){
-        setNote(lk.why || 'the object left the area — bring it back', true);
+        /* not there yet, or it has left: either way nothing is kept until it is back */
+        const had = cap.snapshot().count > 0;
+        setNote(had ? (lk.why || 'the object left the area — bring it back')
+                    : 'put the object in the area — turning it slowly, all the way round', had);
         return;
       }
       const s = cap.offer(src, lk, now);
