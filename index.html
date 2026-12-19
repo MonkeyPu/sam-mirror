@@ -477,7 +477,11 @@
      that can go behind things */
   #cam{z-index:0}
   #clock{z-index:1}
-  #hud{z-index:2}
+  /* v3.4: the HUD sits OVER every card and menu, so the hand skeleton (and the ripples, the
+     dist line, the grab ring) still shows where the hands are when a panel, the library or the
+     Fitter is in front of them. pointer-events stays off the canvas, so a menu under it still
+     takes every click. */
+  #hud{z-index:5;pointer-events:none}
   /* v2.19 — the HEALTH app in the library (v2.20: the health card is gone, everything it
      showed now lives here).
      v2.21 — dressed by Apple's Health app: a frosted dark card, the Health icon and title,
@@ -560,7 +564,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.3</span></div>
+  <div id="mark">SAM<span id="ver">v3.4</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
