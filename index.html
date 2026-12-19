@@ -564,7 +564,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.4</span></div>
+  <div id="mark">SAM<span id="ver">v3.5</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -2063,6 +2063,19 @@ function boxOf(el){
   return { left:wh - r.bottom, top:r.left, width:r.height, height:r.width };
 }
 
+/* v3.5: with SKELETON off the hands still show where a card covers the mirror. The skeleton is
+   clipped to whichever cards are open, so it draws only over the menu area and nowhere else on
+   the glass. Every card carries the `open` class while it is up. */
+function cardRects(){
+  const out = [];
+  for (const el of [libEl, schedEl, panelEl, fitterEl, wardEl, happEl]){
+    if (!el || !el.classList.contains('open')) continue;
+    const r = boxOf(el);
+    if (r.width > 2 && r.height > 2) out.push(r);
+  }
+  return out;
+}
+
 const SCHED_GAP = 94;      // v2.14: px between the clock's right edge and the schedule button
                            // (44 sat on top of the clock's glow; one element's width more clears it)
                            // v2.16: sb.x is measured from the clock's own spot, so moving the
@@ -3303,7 +3316,19 @@ function draw(now){
     if (state.calib) drawCalibration(now);
     updateHud(now, dt);
     drawClicks(now);
-    if (state.skeleton) for (const t of state.hands) drawHand(t, now);
+    if (state.skeleton){
+      for (const t of state.hands) drawHand(t, now);
+    } else {
+      const cards = cardRects();          // v3.5: SKELETON off still draws the hands on a card
+      if (cards.length){
+        ctx.save();
+        ctx.beginPath();
+        for (const r of cards) ctx.rect(r.left, r.top, r.width, r.height);
+        ctx.clip();
+        for (const t of state.hands) drawHand(t, now);
+        ctx.restore();
+      }
+    }
     if (state.dist) for (const t of state.hands) drawDistLine(t, now);
     drawHudGrab(now);
   }

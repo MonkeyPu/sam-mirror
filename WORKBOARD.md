@@ -4,7 +4,7 @@ The claim board for agents working on SAM. Rules in `AGENTS.md`.
 
 `[ ]` open · `[>]` claimed (agent · date time · files) · `[x]` done (version)
 
-**Current version:** v3.4 · **Next version:** v3.5
+**Current version:** v3.5 · **Next version:** v3.6
 
 **Where it stands (2026-12-17):** the iPad prototype is `index.html` alone — camera as the
 mirror, hand tracking, the app library. Health arrives through `health/` (Apple Health →
@@ -45,4 +45,5 @@ Append here, newest at the bottom. Never delete the other agent's note.
 - 2026-12-18 (orion) — v2.34: the area is picked by two clicks anywhere on the glass (a click on a button or card is still a click on that thing), with the rectangle drawn between the first corner and the pointer. `#ver` v2.34. Local only.
 - 2026-12-18 (orion) — v2.35: the scanner no longer waits for the app to notice an object. The `wait` state is gone — when the background is saved the app is scanning, says "put the object in the area — turning it slowly, all the way round", and every look is masked against the background. Too few frames on Finish returns to the running scan. `#ver` v2.35. Local only.
 - 2026-12-18 (orion) — v3.3 (on top of the v3.0–v3.2 scanner work, which is in git): the settings list is dragged by a pinch — `trackScroll` holds the list from a closed pinch on the card (`panelAt`, `scrollG.idx/y0/top0`) and sets `scrollTop = top0 - (p.y - y0)` past `DRAG_SLOP`; `fingerReach` and all the flick constants are gone. Rows are `pressOnRelease` and a hold that scrolled (`h.scrolled`) fires nothing. `measurePanel` clips each row's box to `#plist`, so a row scrolled out of the card is no longer a pinch target. The R/L letter in `drawHand` shows only with `state.stats`; `STATS`, `DIST` and `LIB DBG` are three rows again. `#ver` v3.3. Local only, not pushed.
+- 2026-12-19 (orion) — v3.5: with SKELETON off the hands still show on a card. `cardRects()` returns the stage box of every open card (`#lib`, `#sched`, `#panel`, `#fitter`, `#ward`, `#happ`), and `draw()` draws the hands clipped to those rects when `state.skeleton` is false — skeleton only over the menu, nowhere else. `#ver` v3.5.
 - 2026-12-19 (orion) — v3.4: the hand skeleton draws over every card and menu. `#hud` z-index 2 → 5 with `pointer-events:none`, so it sits above the library / schedule / Fitter / wardrobe / HEALTH cards (3) and SETTINGS (4), under `#boot` (9) — the hands, dist line, ripples and grab ring stay visible when a card covers them, and the card still takes every click. The scanner's layer (`#scan3`, z 60–68) is outside `#stage`, so the skeleton stays under it. `#ver` v3.4. Committed locally, not pushed.
