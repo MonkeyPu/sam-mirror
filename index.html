@@ -560,7 +560,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.2</span></div>
+  <div id="mark">SAM<span id="ver">v3.3</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -791,13 +791,21 @@ const ROWS = [
       clampHud();
       actionFlash(state.hudVertical ? 'HUD VERTICAL' : 'HUD HORIZONTAL');
     } },
-  // one switch for every readout: DIST, LIB DBG and STATS always move together
-  { sec:'Feedback', name:'STATS', label:'Stats & debug', get: () => state.stats, run(){
+  // v3.3: three switches again, one per readout — STATS (the fps/detect numbers and the R/L
+  // letter on each hand), DIST (the thumb ↔ index line) and LIB DBG (the library and L-flick
+  // numbers). The one STATS row that moved all three together is gone.
+  { sec:'Feedback', name:'STATS', label:'Stats', get: () => state.stats, run(){
       state.stats = !state.stats;
-      state.dist = state.stats;
-      state.libDbg = state.stats;
       document.body.classList.toggle('stats', state.stats);
       actionFlash(state.stats ? 'STATS ON' : 'STATS OFF');
+    } },
+  { sec:'Feedback', name:'DIST', label:'Distance line', get: () => state.dist, run(){
+      state.dist = !state.dist;
+      actionFlash(state.dist ? 'DIST ON' : 'DIST OFF');
+    } },
+  { sec:'Feedback', name:'LIB DBG', label:'Library debug', get: () => state.libDbg, run(){
+      state.libDbg = !state.libDbg;
+      actionFlash(state.libDbg ? 'LIB DBG ON' : 'LIB DBG OFF');
     } },
   { sec:'Feedback', name:'CLICK', label:'Click ripples', get: () => state.clicks, run(){
       state.clicks = !state.clicks;
@@ -890,6 +898,9 @@ for (const r of ROWS){
   el.appendChild(c);
   grpEl.appendChild(el);
   r.el = el; r.box = null; r.scalable = false; r.draggable = false;
+  // v3.3: a row toggles on RELEASE, so the pinch that scrolls the list can start on a row
+  // without flipping it — a pinch that moves is a scroll, one that stays put is a press
+  r.pressOnRelease = true;
   r.press = hand => { r.run(hand); refreshRows(); };
 }
 
@@ -950,10 +961,17 @@ function measurePanel(){
   const cx = pr.left + pr.width / 2, cy = pr.top + pr.height / 2;
   panel.x = cx; panel.y = cy;
   applyHud(panel);
+  // v3.3: a row that is scrolled out of the list's own window is not on the glass, so it is not
+  // a target either — each row's box is cut down to the part that shows inside #plist
+  const lv = boxOf(listEl);
   for (const r of ROWS){
     const b = boxOf(r.el);
-    r.box = { dx: b.left + b.width / 2 - cx, dy: b.top + b.height / 2 - cy,
-              rw: Math.max(12, b.width / 2), rh: Math.max(10, b.height / 2) };
+    const x0 = Math.max(b.left, lv.left),                 x1 = Math.min(b.left + b.width,  lv.left + lv.width);
+    const y0 = Math.max(b.top,  lv.top),                  y1 = Math.min(b.top  + b.height, lv.top  + lv.height);
+    const w = x1 - x0, h = y1 - y0;
+    if (w < 16 || h < 12){ r.box = null; continue; }       // nothing of it showing: no pinch box
+    r.box = { dx: x0 + w / 2 - cx, dy: y0 + h / 2 - cy,
+              rw: Math.max(8, w / 2), rh: Math.max(6, h / 2) };
   }
   clampHud();
 }
@@ -2507,7 +2525,8 @@ function updateHud(now, dt){
 
     if (h){
       if (r > GRAB_OFF){                                    // opened out: the press is over
-        if (h.item.pressOnRelease) firePress(h.item, t, now);
+        // v3.3: a pinch that moved the settings list is a scroll, not a press — it toggles nothing
+        if (h.item.pressOnRelease && !h.scrolled) firePress(h.item, t, now);
         hud.holds.delete(t.idx);
       } else if (!hud.grab && h.item.draggable !== false){
         // the pinch has moved off the spot it landed on: that is a drag, at once — no hold to
@@ -2848,38 +2867,22 @@ function trackFlick(now){
   }
 }
 
-/* ---------- v2.27: the settings scroll — index + middle extend = down, contract = up ------
-   How far the two fingertips reach from the wrist, in palm lengths: straight out about twice
-   the wrist→knuckle length, folded about half of that. A quick rise (the fingers snap out)
-   scrolls the list down, a quick fall (they snap back in) scrolls it up. Read only while the
-   panel is open, one step per SCROLL_LOCK; the pinch still presses.
-   v2.28: the flick has to be quick — the same change spread over more time than SCROLL_WIN,
-   or slower than SCROLL_SPEED, is a slow stretch and does nothing — and the two fingertips
-   have to be on the settings window (or within SCROLL_PAD of it). The step is eased over
-   SCROLL_SMOOTH instead of jumping, so the list slides. */
-const SCROLL_WIN    = 150;  // ms the reach of one hand is watched over
-const SCROLL_JUMP   = 0.26; // palm lengths of reach change that make a flick
-const SCROLL_SPEED  = 2.2;  // palm lengths a second the reach has to change by — slower is not a flick
-const SCROLL_STEP   = 0.42; // share of the visible list one flick moves
-const SCROLL_LOCK   = 380;  // ms after a step before the next flick is read
-const SCROLL_PAD    = 46;   // px around the settings window that still counts as on it
-const SCROLL_SMOOTH = 280;  // ms one step is eased over
-const scrollG = { lockUntil: 0 };
+/* ---------- v3.3: the settings scroll — pinch the card and move it -------------------------
+   The index + middle extend/contract flick of v2.27 is gone. Now the pinch grabs the list:
+   close the fingers anywhere on the settings card and move the hand up or down, and the list
+   follows the pinch, exactly like dragging it with a finger. Moving the hand up (stage y
+   falling) scrolls the list down, so the rows travel with the hand.
+   A row is a pressOnRelease target and only toggles when the pinch opens out where it landed:
+   once the fingers have travelled more than DRAG_SLOP that pinch is a scroll, never a press.
+   The wheel and touch panning from v2.26 still work. */
+const SCROLL_SMOOTH = 280;  // ms one wheel step is eased over
+const scrollG = { idx: 0, y0: 0, top0: 0 };     // the hand holding the list, and where it started
 const scrollAnim = { active: false, from: 0, to: 0, t0: 0, dur: 0 };
 
-// the reach of index + middle, in the hand's own palm length
-function fingerReach(t){
-  const s = dist2(t.pts[0], t.pts[9]) || 1e-6;
-  return (dist2(t.pts[0], t.pts[8]) + dist2(t.pts[0], t.pts[12])) / (2 * s);
-}
-
-// are the index and middle fingertips on the settings window, or just outside it?
-function onPanel(t){
+// is the pinch point on the settings card?
+function panelAt(p){
   if (panel.x == null || panel.rw == null) return false;
-  const hw = panel.rw * panel.s + SCROLL_PAD, hh = panel.rh * panel.s + SCROLL_PAD;
-  const a = project(t.pts[8].x, t.pts[8].y), b = project(t.pts[12].x, t.pts[12].y);
-  return Math.abs(a.x - panel.x) <= hw && Math.abs(a.y - panel.y) <= hh &&
-         Math.abs(b.x - panel.x) <= hw && Math.abs(b.y - panel.y) <= hh;
+  return Math.abs(p.x - panel.x) <= panel.rw && Math.abs(p.y - panel.y) <= panel.rh;
 }
 
 // one step of the list, eased instead of jumped, so the rows slide under it
@@ -2900,33 +2903,33 @@ function stepScroll(now){
 }
 
 function trackScroll(now){
-  if (!panel.open){                          // only the settings list scrolls
-    for (const t of state.hands) t.reachHist = null;
-    scrollG.lockUntil = 0;
+  if (!panel.open){                              // only the settings list scrolls
+    scrollG.idx = 0;
     scrollAnim.active = false;
     return;
   }
-  for (const t of state.hands){
-    // the hand has to be open (the pinch is the press, not a scroll) and at the window
-    if (!t.fresh || pinchRatio(t) <= GRAB_OFF || !onPanel(t)){ t.reachHist = null; continue; }
-    const v = fingerReach(t);
-    const h = t.reachHist || (t.reachHist = []);
-    h.push({ t: now, v });
-    while (h.length && now - h[0].t > SCROLL_WIN) h.shift();
-    if (now < scrollG.lockUntil || h.length < 2) continue;
-    let lo = h[0], hi = h[0];
-    for (const e of h){ if (e.v < lo.v) lo = e; if (e.v > hi.v) hi = e; }
-    const out = v - lo.v >= SCROLL_JUMP, back = hi.v - v >= SCROLL_JUMP;   // which way it went
-    const dir = (out && !back) ? 1 : (back && !out) ? -1 : 0;              // 1 = down the list
-    if (!dir) continue;
-    const from = dir > 0 ? lo : hi;             // where the reach started to move
-    const ms = Math.max(1, now - from.t);
-    if (Math.abs(v - from.v) / ms * 1000 < SCROLL_SPEED) continue;   // too slow: a stretch, not a flick
-    scrollListBy(dir * listEl.clientHeight * SCROLL_STEP);
-    scrollG.lockUntil = now + SCROLL_LOCK;
-    h.length = 0;                            // a fresh read after the lock
-    break;
+  // the hand that holds the list, while its pinch stays closed on the card
+  let held = scrollG.idx ? state.hands.find(t => t.idx === scrollG.idx && t.fresh) : null;
+  if (held && pinchRatio(held) > GRAB_OFF) held = null;      // opened out: the list stays where it is
+  if (!held){
+    scrollG.idx = 0;
+    for (const t of state.hands){               // a fresh pinch on the card takes hold of the list
+      if (!t.fresh || t.fist || pinchRatio(t) > GRAB_OFF) continue;
+      const p = pinchTips(t);
+      if (!panelAt(p)) continue;
+      scrollAnim.active = false;
+      scrollG.idx = t.idx; scrollG.y0 = p.y; scrollG.top0 = listEl.scrollTop;
+      return;
+    }
+    return;
   }
+  const p = pinchTips(held);
+  const dy = p.y - scrollG.y0;                  // moving the hand up scrolls the list down
+  if (Math.abs(dy) <= DRAG_SLOP) return;        // a press wobbles: that is not a drag of the list
+  const max = Math.max(0, listEl.scrollHeight - listEl.clientHeight);
+  listEl.scrollTop = clamp(scrollG.top0 - dy, 0, max);
+  const h = hud.holds.get(scrollG.idx);         // this pinch scrolled, so it must not press a row
+  if (h && h.item && h.item.pressOnRelease) h.scrolled = true;
 }
 
 function updateHands(res, now){
@@ -3113,8 +3116,9 @@ function drawHand(track, now){
   ctx.lineWidth = 3.8 * unit;
   ctx.stroke();
 
-  // big R / L in the middle of the hand, so you can see which hand the code thinks it is
-  {
+  // big R / L in the middle of the hand — only with STATS on (v3.3): the skeleton itself no
+  // longer carries the label
+  if (state.stats){
     let cx = 0, cy = 0;
     for (const q of pts){ cx += q.x; cy += q.y; }
     cx /= pts.length; cy /= pts.length;
@@ -3331,7 +3335,7 @@ function tick(now){
     state.detectMs = performance.now() - t0;
   }
   trackFlick(now);                // both hands L then flicked outwards = hands off / on
-  trackScroll(now);               // index + middle out / in while SETTINGS is open = scroll it
+  trackScroll(now);               // pinch on the settings card and move it up/down = scroll the list
   stepScroll(now);                // the step eases in instead of jumping
   followSchedBtn();               // the timetable card keeps up with its button
 
