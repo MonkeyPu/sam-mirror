@@ -26,13 +26,19 @@
    v5.2 (2026-12-21): the GRAPHICS OFF shell is see-through (SHELL_OPACITY 0.10, no depth write,
    both sides) and the wireframe draws both sides at 0.80; the click and pointerdown listeners are
    gone — the buttons are pinch targets only.
+   v5.3 (2026-12-21): the movement is smoothed and keeps its momentum. The hands set a TARGET
+   (want) that the model eases toward (SPIN_SMOOTH / MOVE_SMOOTH), never snapping to it; the
+   hand's own speed is measured (VEL_SMOOTH), and when the pinch opens or the fist lets go that
+   speed becomes a glide that friction eases out (SPIN_FRICT / THROW_FRICT, capped at SPIN_V_MAX
+   and THROW_V_MAX), so letting go mid-turn or throwing it carries on. A pinch or fist that lands
+   takes over from where the model is drawn.
 */
 
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { RoomEnvironment } from '../vendor/three/environments/RoomEnvironment.js';
 
-export const SCANNER_VERSION = '5.2';
+export const SCANNER_VERSION = '5.3';
 
 // resolved from this module, not from the page: works wherever index.html is served from
 const MODEL_URL   = new URL('./model/iphone14.glb', import.meta.url).href;
@@ -48,6 +54,17 @@ const SCALE_SMOOTH = 200;     // ms
 const SCALE_GRACE  = 160;     // ms
 const SCALE_MIN    = 0.3;
 const SCALE_MAX    = 4.0;
+// v5.3: the model eases toward where the hands ask and, when a pinch opens or a fist lets go,
+// the speed they gave it carries on as a glide that friction eases out — momentum is kept
+const SPIN_SMOOTH = 60;       // ms — how fast the model catches up with the pinch
+const MOVE_SMOOTH = 45;       // ms — the fist drag
+const VEL_SMOOTH  = 70;       // ms — the hand's own speed, smoothed so one noisy frame is no throw
+const SPIN_FRICT  = 420;      // ms — time constant of the spin glide after the pinch opens
+const THROW_FRICT = 300;      // ms — time constant of the glide after a fist throw
+const SPIN_V_MAX  = 6;        // rad/s — the fastest a flick can spin it
+const THROW_V_MAX = 2500;     // px/s — the fastest it can be thrown
+const SPIN_V_MIN  = 0.06;     // rad/s — under this the spin glide is over
+const THROW_V_MIN = 14;       // px/s — under this the throw glide is over
 
 const BLUE_SHELL = 0x14317A;  // the glass under the wireframe, GRAPHICS OFF
 const BLUE_WIRE  = 0x69F2FF;  // SAM's own ink — the mesh lines
@@ -77,6 +94,10 @@ export function createScanner(opts = {}) {
   };
 
   const view = { yaw: START_YAW, pitch: START_PITCH, tx: 0, ty: 0, s: 1 };
+  // want is where the hands ask the model to be (it eases toward it, never snaps), and glide is
+  // the momentum it keeps after they let go
+  const want  = { yaw: START_YAW, pitch: START_PITCH, tx: 0, ty: 0 };
+  const glide = { yaw: 0, pitch: 0, tx: 0, ty: 0 };
 
   /* ---------- the layer */
   const root = el('div');
@@ -234,11 +255,11 @@ export function createScanner(opts = {}) {
     gl.root.position.set(view.tx * gl.wpp, -view.ty * gl.wpp, 0);
   }
 
-  function clampView() {
+  function clampView(o = view) {
     const mx = Math.max(0, window.innerWidth / 2 - 70);
     const my = Math.max(0, window.innerHeight / 2 - 70);
-    view.tx = clamp(view.tx, -mx, mx);
-    view.ty = clamp(view.ty, -my, my);
+    o.tx = clamp(o.tx, -mx, mx);
+    o.ty = clamp(o.ty, -my, my);
   }
 
   /* ---------- GRAPHICS: textures and colours, or the blue mesh */
@@ -284,6 +305,9 @@ export function createScanner(opts = {}) {
     spin: new Map(),       // track idx -> { x, y, yaw, pitch } where the pinch landed
     move: new Map(),       // track idx -> { x, y, tx, ty } where the fist closed
     size: null,            // { i0, i1, s0, d0, ox, oy, out } while two hands size it
+    spinV: { yaw: 0, pitch: 0 },   // rad/s the pinch was turning it at
+    moveV: { tx: 0, ty: 0 },       // px/s the fist was dragging it at
+    spinOn: false, moveOn: false,  // a hand was spinning / dragging this very frame
     t: 0,                  // the last frame's time, for the size easing
   };
 
@@ -302,11 +326,18 @@ export function createScanner(opts = {}) {
   function track(now) {
     if (!st.open) return;
     const dt = clamp(now - (held.t || now), 8, 64);
+    const secs = dt / 1000;
     held.t = now;
     const hands = handsOf() || [];
     const live = new Set(hands.map(h => h.idx));
     for (const idx of [...held.spin.keys()]) if (!live.has(idx)) held.spin.delete(idx);
     for (const idx of [...held.move.keys()]) if (!live.has(idx)) held.move.delete(idx);
+
+    // what the hands were asking for at the top of this frame: how far they move it across the
+    // frame is the speed they are giving it, and on release that speed becomes the glide
+    const wasSpin = held.spinOn, wasMove = held.moveOn;
+    held.spinOn = held.moveOn = false;
+    const p0 = { yaw: want.yaw, pitch: want.pitch, tx: want.tx, ty: want.ty };
 
     // two closed pinches size it, the way the HUD elements do: the first hand holds, a second
     // closed pinch makes the distance between the two pinch points the handle (damped, eased),
@@ -319,20 +350,24 @@ export function createScanner(opts = {}) {
         sz.out = 0;
         const pa = a.tips, pb = b.tips;
         const d = Math.max(24, Math.hypot(pb.x - pa.x, pb.y - pa.y));
-        const want = clamp(sz.s0 * Math.pow(d / sz.d0, SCALE_DAMP), SCALE_MIN, SCALE_MAX);
-        view.s += (want - view.s) * Math.min(1, dt / SCALE_SMOOTH);
-        view.tx = (pa.x + pb.x) / 2 - window.innerWidth  / 2 + sz.ox;
-        view.ty = (pa.y + pb.y) / 2 - window.innerHeight / 2 + sz.oy;
-        clampView();
+        const wantS = clamp(sz.s0 * Math.pow(d / sz.d0, SCALE_DAMP), SCALE_MIN, SCALE_MAX);
+        view.s += (wantS - view.s) * Math.min(1, dt / SCALE_SMOOTH);
+        want.tx = (pa.x + pb.x) / 2 - window.innerWidth  / 2 + sz.ox;
+        want.ty = (pa.y + pb.y) / 2 - window.innerHeight / 2 + sz.oy;
+        clampView(want);
       } else {
         sz.out += dt;
         if (sz.out >= SCALE_GRACE) {
           held.size = null;
           // a hand still pinching spins again from where it is — no jump in the yaw
           for (const h of hands)
-            if (h.pinch && !h.fist)
+            if (h.pinch && !h.fist) {
               held.spin.set(h.idx, { btn: false, x: h.tips.x, y: h.tips.y,
                                      yaw: view.yaw, pitch: view.pitch });
+              want.yaw = view.yaw; want.pitch = view.pitch;
+              glide.yaw = glide.pitch = 0;
+              held.spinV.yaw = held.spinV.pitch = 0;
+            }
         }
       }
     }
@@ -342,11 +377,17 @@ export function createScanner(opts = {}) {
       if (h.fist) {                              // a whole fist drags the model around the screen
         held.spin.delete(h.idx);
         const m = held.move.get(h.idx);
-        if (!m) held.move.set(h.idx, { x: h.palm.x, y: h.palm.y, tx: view.tx, ty: view.ty });
-        else {
-          view.tx = m.tx + (h.palm.x - m.x);
-          view.ty = m.ty + (h.palm.y - m.y);
-          clampView();
+        if (!m) {
+          held.move.set(h.idx, { x: h.palm.x, y: h.palm.y, tx: want.tx, ty: want.ty });
+          want.yaw = view.yaw; want.pitch = view.pitch;   // the fist takes it from where it is
+          glide.yaw = glide.pitch = 0;
+          held.spinV.yaw = held.spinV.pitch = 0;
+          held.moveV.tx = held.moveV.ty = 0;
+        } else {
+          want.tx = m.tx + (h.palm.x - m.x);
+          want.ty = m.ty + (h.palm.y - m.y);
+          clampView(want);
+          held.moveOn = true;
         }
         continue;
       }
@@ -367,7 +408,11 @@ export function createScanner(opts = {}) {
             const my = (h.tips.y + first.tips.y) / 2 - window.innerHeight / 2;
             held.size = { i0: j, i1: h.idx, s0: view.s, out: 0,
                           d0: Math.max(24, Math.hypot(h.tips.x - first.tips.x, h.tips.y - first.tips.y)),
-                          ox: view.tx - mx, oy: view.ty - my };
+                          ox: want.tx - mx, oy: want.ty - my };
+            // sizing settles the spin where it is: the resize is the only thing moving it now
+            want.yaw = view.yaw; want.pitch = view.pitch;
+            glide.yaw = glide.pitch = glide.tx = glide.ty = 0;
+            held.spinV.yaw = held.spinV.pitch = 0;
             held.spin.delete(h.idx);
             break;
           }
@@ -375,12 +420,66 @@ export function createScanner(opts = {}) {
         if (held.size) continue;
         held.spin.set(h.idx, { btn: onBtn, x: h.tips.x, y: h.tips.y,
                                yaw: view.yaw, pitch: view.pitch });
+        // the hand takes over from where the model is drawn — no glide left behind it and no
+        // catch-up, so the turn starts from the yaw on screen
+        if (!onBtn) { want.yaw = view.yaw; want.pitch = view.pitch; }
+        glide.yaw = glide.pitch = glide.tx = glide.ty = 0;
+        held.spinV.yaw = held.spinV.pitch = 0;
         continue;
       }
       if (g.btn) continue;
-      view.yaw = g.yaw + (h.tips.x - g.x) * ROT_YAW_K;
-      view.pitch = clamp(g.pitch + (h.tips.y - g.y) * ROT_PITCH_K, -PITCH_MAX, PITCH_MAX);
+      want.yaw = g.yaw + (h.tips.x - g.x) * ROT_YAW_K;
+      want.pitch = clamp(g.pitch + (h.tips.y - g.y) * ROT_PITCH_K, -PITCH_MAX, PITCH_MAX);
+      held.spinOn = true;
     }
+
+    // ---- the hand's speed: how fast it was moving what it holds, smoothed over a few frames so
+    // one noisy detection is not read as a flick
+    const kv = Math.min(1, dt / VEL_SMOOTH);
+    if (held.spinOn) {
+      held.spinV.yaw   += ((want.yaw   - p0.yaw)   / secs - held.spinV.yaw)   * kv;
+      held.spinV.pitch += ((want.pitch - p0.pitch) / secs - held.spinV.pitch) * kv;
+    } else if (wasSpin) {               // the pinch opened mid-turn: its speed carries on
+      glide.yaw   = clamp(held.spinV.yaw,   -SPIN_V_MAX, SPIN_V_MAX);
+      glide.pitch = clamp(held.spinV.pitch, -SPIN_V_MAX, SPIN_V_MAX);
+      held.spinV.yaw = held.spinV.pitch = 0;
+    }
+    if (held.moveOn) {
+      held.moveV.tx += ((want.tx - p0.tx) / secs - held.moveV.tx) * kv;
+      held.moveV.ty += ((want.ty - p0.ty) / secs - held.moveV.ty) * kv;
+    } else if (wasMove) {               // the fist opened mid-drag: the model is thrown
+      glide.tx = clamp(held.moveV.tx, -THROW_V_MAX, THROW_V_MAX);
+      glide.ty = clamp(held.moveV.ty, -THROW_V_MAX, THROW_V_MAX);
+      held.moveV.tx = held.moveV.ty = 0;
+    }
+
+    // ---- the glide: momentum keeps moving the target on, and friction eases it out
+    if (glide.yaw || glide.pitch) {
+      want.yaw   += glide.yaw * secs;
+      want.pitch  = clamp(want.pitch + glide.pitch * secs, -PITCH_MAX, PITCH_MAX);
+      if (Math.abs(want.pitch) >= PITCH_MAX - 1e-4) glide.pitch = 0;
+      const f = Math.exp(-dt / SPIN_FRICT);
+      glide.yaw *= f; glide.pitch *= f;
+      if (Math.abs(glide.yaw)   < SPIN_V_MIN) glide.yaw = 0;
+      if (Math.abs(glide.pitch) < SPIN_V_MIN) glide.pitch = 0;
+    }
+    if (glide.tx || glide.ty) {
+      want.tx += glide.tx * secs;
+      want.ty += glide.ty * secs;
+      clampView(want);
+      const f = Math.exp(-dt / THROW_FRICT);
+      glide.tx *= f; glide.ty *= f;
+      if (Math.abs(glide.tx) < THROW_V_MIN) glide.tx = 0;
+      if (Math.abs(glide.ty) < THROW_V_MIN) glide.ty = 0;
+    }
+
+    // ---- the ease: the model always travels toward its target, it never snaps to it
+    const eS = Math.min(1, dt / SPIN_SMOOTH), eM = Math.min(1, dt / MOVE_SMOOTH);
+    view.yaw   += (want.yaw   - view.yaw)   * eS;
+    view.pitch += (want.pitch - view.pitch) * eS;
+    view.tx    += (want.tx    - view.tx)    * eM;
+    view.ty    += (want.ty    - view.ty)    * eM;
+    clampView();
     applyView();
   }
 
@@ -428,6 +527,11 @@ export function createScanner(opts = {}) {
     held.spin.clear();
     held.move.clear();
     held.size = null;
+    held.spinV.yaw = held.spinV.pitch = 0;
+    held.moveV.tx = held.moveV.ty = 0;
+    held.spinOn = held.moveOn = false;
+    glide.yaw = glide.pitch = glide.tx = glide.ty = 0;
+    want.yaw = view.yaw; want.pitch = view.pitch; want.tx = view.tx; want.ty = view.ty;
     flash('SCANNER OFF');
   }
 
