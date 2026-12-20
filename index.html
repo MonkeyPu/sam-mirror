@@ -104,11 +104,54 @@
   }
   #trkdot.hide{opacity:0}
 
+  /* v3.12: SAM — the mirror's assistant. An orb at the top centre: a slowly turning aperture
+     ring around a breathing core. When he speaks, the line types out to his right inside the
+     same centred row, so the orb drifts left as the words land. Never a pinch target. */
+  #sam{
+    position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 15px);
+    transform:translateX(-50%);display:flex;align-items:center;gap:13px;
+    white-space:nowrap;pointer-events:none;
+  }
+  #sam .orb{
+    position:relative;flex:0 0 auto;width:42px;height:42px;border-radius:50%;
+    background:radial-gradient(circle at 50% 52%,rgba(105,242,255,.32),rgba(105,242,255,.05) 58%,rgba(0,0,0,.9) 80%);
+    border:1.5px solid rgba(105,242,255,.9);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 18px rgba(105,242,255,.38),inset 0 0 14px rgba(105,242,255,.18);
+    animation:samBreathe 4.6s ease-in-out infinite;
+  }
+  #sam .orb svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+  #sam .aperture{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;
+    stroke-dasharray:15.18 15.18;transform-origin:50% 50%;
+    filter:drop-shadow(0 0 4px rgba(105,242,255,.85));
+    animation:samTurn 7.5s linear infinite}
+  #sam .core{fill:var(--ink);transform-origin:50% 50%;
+    filter:drop-shadow(0 0 6px rgba(105,242,255,.95));
+    animation:samCore 4.6s ease-in-out infinite}
+  #sam.say .orb{border-color:#fff;animation-duration:1.4s;
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 26px rgba(105,242,255,.8),inset 0 0 18px rgba(105,242,255,.3)}
+  #sam.say .aperture{stroke:#fff;animation-duration:1.6s}
+  #sam.say .core{animation-duration:.9s}
+  #samtext{display:flex;align-items:center;gap:5px;
+    font-size:clamp(15px,calc(var(--sw) * .021),21px);font-weight:300;letter-spacing:.06em;
+    color:var(--ink);text-shadow:var(--ol),0 0 16px rgba(105,242,255,.55)}
+  #samcaret{width:2px;height:1.05em;border-radius:2px;background:var(--ink);
+    box-shadow:0 0 8px rgba(105,242,255,.85);opacity:0}
+  #sam.say #samcaret{opacity:1;animation:samBlink 900ms steps(1,end) infinite}
+  @keyframes samBreathe{0%,100%{transform:scale(1);opacity:.92}50%{transform:scale(1.045);opacity:1}}
+  @keyframes samTurn{to{transform:rotate(360deg)}}
+  @keyframes samCore{0%,100%{transform:scale(.86);opacity:.85}50%{transform:scale(1.08);opacity:1}}
+  @keyframes samBlink{0%,49%{opacity:1}50%,100%{opacity:0}}
+
+  /* v3.12: display off — the whole glass goes black. Fixed to the window and above the
+     Scanner's own layer; the camera keeps running behind it so the flick still reads. */
+  #off{position:fixed;inset:0;z-index:200;background:#000;display:none}
+  #off.on{display:block}
+
   /* two round buttons at the top: the schedule just to the right of the clock (measureHud
      puts it there), the gear top right — pinch to
      press. 12 % of the stage (--sw / --sh) is the UI_INSET area the HUD is clamped to, so both sit just
      inside it and never collapse onto the clock or the SAM mark above */
-  #gear,#schedbtn{
+  #gear,#schedbtn,#pwr{
     position:absolute;top:calc(var(--sh) * .12 + 34px);
     width:44px;height:44px;display:grid;place-items:center;border-radius:50%;
     border:1.5px solid rgba(105,242,255,.9);background:rgba(0,0,0,.75);
@@ -117,6 +160,10 @@
     transition:opacity .2s ease,background .2s ease,box-shadow .2s ease,border-color .2s ease;
   }
   #gear{right:calc(var(--sw) * .12 + 6px)}
+  /* v3.12: the power button sits to the left of the gear — pinch it and the whole glass goes
+     dark; the two-L flick brings it back */
+  #pwr{right:calc(var(--sw) * .12 + 62px)}
+  #pwr svg{width:23px;height:23px;display:block}
   /* measureHud reads the centre and then moves it right of the clock, so this is only the
      spot it is measured at */
   #schedbtn{left:calc(50% - 25px);width:50px;height:50px;gap:1px;
@@ -541,7 +588,7 @@
     -webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);
   }
   #happx svg{width:18px;height:18px;display:block;opacity:.96}
-  #mark,#trkdot,#gear,#schedbtn,#sched,#lib,#fitter,#ward,#happ,#scan{z-index:3}
+  #mark,#trkdot,#pwr,#sam,#gear,#schedbtn,#sched,#lib,#fitter,#ward,#happ,#scan{z-index:3}
   #panel{z-index:4}
   #boot{z-index:9}
 </style>
@@ -564,8 +611,23 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.11</span></div>
+  <div id="mark">SAM<span id="ver">v3.12</span></div>
   <div id="trkdot"></div>
+  <div id="pwr" title="Power off the display">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.1v8.6"/>
+      <path d="M7.3 6.5a7.4 7.4 0 1 0 9.4 0"/>
+    </svg>
+  </div>
+  <div id="sam">
+    <div class="orb">
+      <svg viewBox="0 0 42 42" aria-hidden="true">
+        <circle class="aperture" cx="21" cy="21" r="14.5"/>
+        <circle class="core" cx="21" cy="21" r="4"/>
+      </svg>
+    </div>
+    <div id="samtext"><span id="samtype"></span><i id="samcaret"></i></div>
+  </div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -677,6 +739,7 @@
     <div class="msg" id="bootMsg">starting camera…</div>
   </div>
 </div>
+<div id="off"></div>
 
 <script type="module">
 import { FilesetResolver, HandLandmarker, PoseLandmarker }
@@ -717,6 +780,7 @@ const state = {
   fric: 'MEDIUM',       // throw friction mode: HIGH (0.995) / MEDIUM / LOW (FRIC rows)
   captions: false,      // the little caption pill actionFlash puts up on every action — off by default (v2.22)
   tracking: true,       // false while the L-flick gesture has switched the hands off
+  power: true,          // v3.12: false while the display is off (power button, or nobody there 30 min)
   hands: [],            // active tracks: {idx, pts, alpha, lastSeen, fresh, hand:'L'|'R'}
   calib: null,          // { stage:0|1, left:null, right:null, until } while the calibration runs
   calibDone: false,     // true once the L / R labels have been set for the session
@@ -2037,6 +2101,8 @@ const hud = {
     { el: document.getElementById('mark'), name: 'SAM' },
     { el: document.getElementById('gear'), name: 'SETTINGS',
       press(){ togglePanel(); } },
+    // v3.12: the power button beside the gear — the whole glass off
+    { el: document.getElementById('pwr'), name: 'POWER', press(){ powerOff(); } },
     // the schedule card toggles on RELEASE, so a pinch held on the button becomes a drag of
     // it instead of flipping the card
     { el: schedBtnEl, name: 'SCHEDULE', pressOnRelease: true, press(){ toggleSched(); } },
@@ -2282,6 +2348,7 @@ const SIZE_PAD = 24;      // px of slack around the item for the second pinching
 // items, then the panel itself
 function hudTargets(){
   const out = [];
+  if (!state.power) return out;     // v3.12: nothing on a dark glass is a pinch target
   // Fitter's buttons sit inside Fitter's column, so they are checked before
   // everything else
   if (fitter.open && fitter.xb)
@@ -2879,7 +2946,8 @@ function trackFlick(now){
   if (now < flick.lockUntil) return;
   if (!flick.outSince) flick.outSince = now;
   if (now - flick.outSince >= FLICK_MS){
-    setTracking(!state.tracking, now);
+    if (!state.power) powerOn(true);        // v3.12: the dark glass wakes on the same two-L flick
+    else setTracking(!state.tracking, now);
     flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0;
   }
 }
@@ -3311,6 +3379,7 @@ function draw(now){
   ctx.clearRect(0, 0, S.w, S.h);
   const dt = lastDraw ? Math.min(now - lastDraw, 120) : 16;
   lastDraw = now;
+  if (!state.power) return;      // v3.12: the glass is dark — nothing drawn, the hands keep tracking
   updateGlides(now);             // elements gliding home run whether or not hands are on
   if (state.tracking){
     if (state.calib) drawCalibration(now);
@@ -3363,11 +3432,13 @@ function tick(now){
     }catch(err){ console.warn('detect failed', err); }
     state.detectMs = performance.now() - t0;
   }
-  trackFlick(now);                // both hands L then flicked outwards = hands off / on
+  trackFlick(now);                // both hands L then flicked outwards = hands off / on, or the dark glass back on
   trackScroll(now);               // pinch on the settings card and move it up/down = scroll the list
   stepScroll(now);                // the step eases in instead of jumping
   followSchedBtn();               // the timetable card keeps up with its button
-  scanApp.track(now);             // the scanner's model: a pinch spins it, a fist moves it
+  stepAwake(now);                 // v3.12: 30 min with nobody in front of the glass and it powers off
+  stepSam(now);                   // v3.12: SAM's line types out a character at a time
+  if (state.power) scanApp.track(now);  // the scanner's model: a pinch spins it, a fist moves it
 
   // Fitter's pose model runs only while Fitter is on the stage
   if (fitter.open && pose && video.readyState >= 2 && video.currentTime !== lastPoseTime){
@@ -3779,6 +3850,77 @@ function openScanner(){
   if (fitter.open) closeFitter();
   if (happ.open) closeHealthApp();
   scanApp.open();
+}
+
+/* ---------- v3.12: the display's power, and SAM ---------------------------------------------
+
+   The power button (top right, beside the gear) turns the whole glass off: #off is a black
+   sheet fixed to the window, above the camera, the HUD and the Scanner's layer. The camera and
+   the hand model keep running behind it, so the same two-L flick that switches the hands off
+   brings the display back. Nobody in front of the glass for IDLE_OFF_MS and it goes off on its
+   own; any tracked hand resets that clock.
+
+   SAM — the mirror's assistant. An orb at the top centre: a slowly turning aperture ring around
+   a breathing core. When he speaks the line types out to his right inside the same centred row,
+   so the orb drifts left as the words land. Hands only: he is never a pinch target. Powering on
+   with the flick between MORNING_FROM and MORNING_TO gets "goodmorning sir". */
+const IDLE_OFF_MS  = 30 * 60 * 1000;   // 30 min with no hands in front of the glass
+const MORNING_FROM = 4 * 60 + 30;      // 04:30
+const MORNING_TO   = 12 * 60;          // 12:00
+const SAM_GREETING = 'goodmorning sir';
+const SAM_CPS      = 12;               // characters a second
+const SAM_HOLD_MS  = 3200;             // how long the finished line stays up
+
+const offEl     = document.getElementById('off');
+const samEl     = document.getElementById('sam');
+const samTypeEl = document.getElementById('samtype');
+const awake     = { last: performance.now() };
+const samG      = { msg:'', n:0, t0:0, doneAt:0, on:false };
+
+const isMorning = () => {
+  const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+  return m >= MORNING_FROM && m < MORNING_TO;
+};
+
+function powerOff(){
+  if (!state.power) return;
+  state.power = false;
+  offEl.classList.add('on');
+  samSilence();
+  // the two-L flick is the only way back, so the hands must be listening behind the dark glass
+  if (!state.tracking) setTracking(true, performance.now());
+}
+function powerOn(byGesture){
+  if (state.power) return;
+  state.power = true;
+  offEl.classList.remove('on');
+  awake.last = performance.now();              // the 30 min start again from the wake
+  if (byGesture && isMorning()) samSay(SAM_GREETING);
+}
+
+function samSay(msg){
+  samG.msg = msg; samG.n = 0; samG.t0 = performance.now(); samG.doneAt = 0; samG.on = true;
+  samTypeEl.textContent = '';
+  samEl.classList.add('say');
+}
+function samSilence(){
+  samG.on = false; samG.msg = ''; samG.n = 0; samG.doneAt = 0;
+  samTypeEl.textContent = '';
+  samEl.classList.remove('say');
+}
+function stepSam(now){
+  if (!samG.on) return;
+  const want = Math.min(samG.msg.length, Math.max(0, Math.floor((now - samG.t0) * SAM_CPS / 1000)));
+  if (want !== samG.n){
+    samG.n = want;
+    samTypeEl.textContent = samG.msg.slice(0, want);   // the row grows, so the orb slides left
+    if (want >= samG.msg.length) samG.doneAt = now;
+  }
+  if (samG.doneAt && now - samG.doneAt >= SAM_HOLD_MS) samSilence();
+}
+function stepAwake(now){
+  if (state.hands.some(t => t.fresh)) awake.last = now;
+  if (state.power && now - awake.last > IDLE_OFF_MS) powerOff();
 }
 
 /* ---------- boot ---------- */

@@ -33,6 +33,11 @@ be drawn on real glass (only lit pixels show through a one-way mirror).
   texture and colour, GRAPHICS OFF shows the shape as a blue mesh; a closed pinch spins the model,
   a fist drags it around the screen, and the round ✕ closes the app. The real scanning pipeline
   (the iPhone 13's TrueDepth camera, paused) is in `scanner/README.md`.
+- **Power, and SAM the assistant** — the round button left of the gear turns the whole glass
+  off (pinch it), and the same two-L flick that switches the hands off wakes it again; 30 minutes
+  with nobody in front of the glass powers it off on its own. SAM is the orb at the top centre:
+  woken by the flick between 04:30 and 12:00 he types "goodmorning sir" out beside him, drifting
+  left as the words land.
 - **Clock and weather** — the clock and date top left, the thing a mirror is actually for.
   Under the date: today's weather (glyph, temperature, high/low); a pinch on it
   opens the feels-like card. The data is **Pirate Weather** (the Dark Sky–shaped forecast from
