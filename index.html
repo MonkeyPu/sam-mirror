@@ -104,37 +104,39 @@
   }
   #trkdot.hide{opacity:0}
 
-  /* v3.12: SAM — the mirror's assistant. An orb at the top centre: a slowly turning aperture
-     ring around a breathing core. When he speaks, the line types out to his right inside the
-     same centred row, so the orb drifts left as the words land. Never a pinch target. */
+  /* v3.13: SAM — the mirror's assistant, twice the size and clear of the top edge. An 84 px orb:
+     a slowly turning aperture ring around a breathing core. The orb sits in a box of its own, so
+     the line he speaks is laid beside him instead of inside the box and can never move him, and
+     he drags, throws and sizes like every other element on the glass (see hud.items). */
   #sam{
-    position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 15px);
-    transform:translateX(-50%);display:flex;align-items:center;gap:13px;
-    white-space:nowrap;pointer-events:none;
+    position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 40px);
+    transform:translateX(-50%);width:84px;height:84px;pointer-events:none;
   }
+  #sam.away{display:none}    /* v3.13: the Scanner takes the whole glass, so the orb steps aside */
   #sam .orb{
-    position:relative;flex:0 0 auto;width:42px;height:42px;border-radius:50%;
-    background:radial-gradient(circle at 50% 52%,rgba(105,242,255,.32),rgba(105,242,255,.05) 58%,rgba(0,0,0,.9) 80%);
-    border:1.5px solid rgba(105,242,255,.9);
-    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 18px rgba(105,242,255,.38),inset 0 0 14px rgba(105,242,255,.18);
+    position:absolute;inset:0;border-radius:50%;
+    background:radial-gradient(circle at 50% 52%,rgba(105,242,255,.34),rgba(105,242,255,.06) 58%,rgba(0,0,0,.88) 80%);
+    border:2px solid rgba(105,242,255,.9);
+    box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 26px rgba(105,242,255,.38),inset 0 0 22px rgba(105,242,255,.18);
     animation:samBreathe 4.6s ease-in-out infinite;
   }
   #sam .orb svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
-  #sam .aperture{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;
+  #sam .aperture{fill:none;stroke:var(--ink);stroke-width:1.1;stroke-linecap:round;
     stroke-dasharray:15.18 15.18;transform-origin:50% 50%;
-    filter:drop-shadow(0 0 4px rgba(105,242,255,.85));
+    filter:drop-shadow(0 0 3px rgba(105,242,255,.85));
     animation:samTurn 7.5s linear infinite}
   #sam .core{fill:var(--ink);transform-origin:50% 50%;
-    filter:drop-shadow(0 0 6px rgba(105,242,255,.95));
+    filter:drop-shadow(0 0 5px rgba(105,242,255,.95));
     animation:samCore 4.6s ease-in-out infinite}
   #sam.say .orb{border-color:#fff;animation-duration:1.4s;
     box-shadow:0 0 0 3px rgba(0,0,0,.85),0 0 26px rgba(105,242,255,.8),inset 0 0 18px rgba(105,242,255,.3)}
   #sam.say .aperture{stroke:#fff;animation-duration:1.6s}
   #sam.say .core{animation-duration:.9s}
-  #samtext{display:flex;align-items:center;gap:5px;
-    font-size:clamp(15px,calc(var(--sw) * .021),21px);font-weight:300;letter-spacing:.06em;
-    color:var(--ink);text-shadow:var(--ol),0 0 16px rgba(105,242,255,.55)}
-  #samcaret{width:2px;height:1.05em;border-radius:2px;background:var(--ink);
+  #samtext{position:absolute;left:calc(100% + 18px);top:50%;transform:translateY(-50%);
+    display:flex;align-items:center;gap:6px;white-space:nowrap;
+    font-size:clamp(18px,calc(var(--sw) * .024),26px);font-weight:300;letter-spacing:.03em;
+    color:var(--ink);text-shadow:var(--ol),0 0 18px rgba(105,242,255,.55)}
+  #samcaret{width:2.5px;height:1.05em;border-radius:2px;background:var(--ink);
     box-shadow:0 0 8px rgba(105,242,255,.85);opacity:0}
   #sam.say #samcaret{opacity:1;animation:samBlink 900ms steps(1,end) infinite}
   @keyframes samBreathe{0%,100%{transform:scale(1);opacity:.92}50%{transform:scale(1.045);opacity:1}}
@@ -163,7 +165,7 @@
   /* v3.12: the power button sits to the left of the gear — pinch it and the whole glass goes
      dark; the two-L flick brings it back */
   #pwr{right:calc(var(--sw) * .12 + 62px)}
-  #pwr svg{width:23px;height:23px;display:block}
+  #pwr svg{width:22px;height:22px;display:block;stroke-width:1.8}
   /* measureHud reads the centre and then moves it right of the clock, so this is only the
      spot it is measured at */
   #schedbtn{left:calc(50% - 25px);width:50px;height:50px;gap:1px;
@@ -405,15 +407,34 @@
     text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 16px rgba(0,0,0,.75)}
   #mark #ver{margin-left:10px;font-size:15px;font-weight:700;letter-spacing:.02em;opacity:1;
     color:var(--ink);text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 16px rgba(0,0,0,.75)}
+
+  /* v3.13: SAM in the apple language — a thick-material orb around a systemCyan aperture, and
+     the line he says set in SF, plain white on a soft shadow instead of the neon outline */
+  #sam .orb{
+    background:radial-gradient(circle at 50% 42%,rgba(100,210,255,.42),rgba(100,210,255,.10) 54%,rgba(28,28,30,.92) 80%);
+    border:none;
+    box-shadow:0 12px 34px rgba(0,0,0,.5),inset 0 .5px 0 rgba(255,255,255,.24),
+               0 0 24px rgba(100,210,255,.26);
+    -webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);
+  }
+  #sam .aperture{stroke:var(--ink);filter:drop-shadow(0 0 3px rgba(100,210,255,.55))}
+  #sam .core{fill:var(--ink);filter:drop-shadow(0 0 7px rgba(100,210,255,.7))}
+  #samtext{color:var(--label);font-weight:500;letter-spacing:-.01em;
+    text-shadow:0 1px 3px rgba(0,0,0,.55)}
+  #samcaret{background:var(--ink);box-shadow:none}
+  #sam.say .orb{box-shadow:0 12px 34px rgba(0,0,0,.5),inset 0 .5px 0 rgba(255,255,255,.3),
+                0 0 34px rgba(100,210,255,.5)}
   #trkdot{background:#FF453A;box-shadow:0 0 0 2px rgba(0,0,0,.45)}
 
-  /* controls: iOS translucent circles that fill with system blue while their card is open */
-  #gear,#schedbtn,#libx,#fitx,#fitward,#fitwand{background:rgba(118,118,128,.32);
+  /* controls: iOS translucent circles that fill with system blue while their card is open
+     v3.13: the power button is in this list too — it arrived in v3.12 in the old neon
+     vocabulary and had been left out of the apple pass */
+  #gear,#schedbtn,#pwr,#libx,#fitx,#fitward,#fitwand{background:rgba(118,118,128,.32);
     border:.5px solid rgba(255,255,255,.18);color:#fff;filter:none;
     -webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);
     box-shadow:0 2px 12px rgba(0,0,0,.3),inset 0 .5px 0 rgba(255,255,255,.14);
     transition:background .2s var(--ease),border-color .2s var(--ease),box-shadow .2s var(--ease)}
-  #gear svg,#schedbtn .ic,#libx svg,#fitx svg,#fitward svg,#fitwand svg{opacity:.96}
+  #gear svg,#pwr svg,#schedbtn .ic,#libx svg,#fitx svg,#fitward svg,#fitwand svg{opacity:.96}
   #schedbtn .ring .trk{stroke:rgba(255,255,255,.2)}
   #schedbtn .ring .prg{stroke:var(--ink);filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
   #schedLeft{font-size:10px;font-weight:600;letter-spacing:0;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55)}
@@ -611,7 +632,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.12</span></div>
+  <div id="mark">SAM<span id="ver">v3.13</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -2098,7 +2119,9 @@ const hud = {
   pinches: new Map(),        // track idx -> true while that hand's pinch is closed (CLICK edge)
   items: [
     { el: clockEl, name: 'CLOCK' },
-    { el: document.getElementById('mark'), name: 'SAM' },
+    // v3.13: SAM himself — the orb drags, throws and sizes like every other element
+    { el: document.getElementById('sam'), name: 'SAM' },
+    { el: document.getElementById('mark'), name: 'WATERMARK' },
     { el: document.getElementById('gear'), name: 'SETTINGS',
       press(){ togglePanel(); } },
     // v3.12: the power button beside the gear — the whole glass off
@@ -2157,7 +2180,10 @@ function measureHud(){
     it.el.style.transform = '';
   }
   for (const it of hud.items){
+    const away = it.el.classList.contains('away');   // v3.13: measure it even while stepped aside
+    if (away) it.el.classList.remove('away');
     const r = boxOf(it.el);
+    if (away) it.el.classList.add('away');
     it.rw = Math.max(20, r.width  / 2);
     it.rh = Math.max(10, r.height / 2);
     it.x = r.left + r.width  / 2;
@@ -2231,6 +2257,7 @@ function stageBodies(){
   const out = [];
   for (const it of hud.items){
     if (it === fitter && !fitter.open) continue;          // a closed app is not on the stage
+    if (it.el.classList.contains('away')) continue;       // v3.13: stepped aside for the Scanner
     if (it.name === 'CLOCK') continue;                    // v2.15: the clock gives way to nothing,
     if (it.x != null) out.push(it);                       // it can sit behind the others
   }
@@ -2385,6 +2412,7 @@ function hudTargets(){
   }
   for (const it of hud.items){
     if (it === fitter && !fitter.open) continue;      // a closed app is not on the stage
+    if (it.el.classList.contains('away')) continue;   // v3.13: stepped aside for the Scanner
     out.push({ x: it.x, y: it.y, rw: it.rw * it.s, rh: it.rh * it.s, item: it });
   }
   if (panel.open) out.push({ x: panel.x, y: panel.y, rw: panel.rw, rh: panel.rh, item: panel });
@@ -3438,6 +3466,7 @@ function tick(now){
   followSchedBtn();               // the timetable card keeps up with its button
   stepAwake(now);                 // v3.12: 30 min with nobody in front of the glass and it powers off
   stepSam(now);                   // v3.12: SAM's line types out a character at a time
+  stepSamAway();                  // v3.13: the orb steps aside while the Scanner is open
   if (state.power) scanApp.track(now);  // the scanner's model: a pinch spins it, a fist moves it
 
   // Fitter's pose model runs only while Fitter is on the stage
@@ -3863,11 +3892,13 @@ function openScanner(){
    SAM — the mirror's assistant. An orb at the top centre: a slowly turning aperture ring around
    a breathing core. When he speaks the line types out to his right inside the same centred row,
    so the orb drifts left as the words land. Hands only: he is never a pinch target. Powering on
-   with the flick between MORNING_FROM and MORNING_TO gets "goodmorning sir". */
+   with the two-L flick says good morning (04:30–12:00), good afternoon (12:00–18:00) or good
+   evening (18:00–04:30), and from v3.13 he is twice the size, clear of the top edge, and drags,
+   throws and sizes like every other element. */
 const IDLE_OFF_MS  = 30 * 60 * 1000;   // 30 min with no hands in front of the glass
-const MORNING_FROM = 4 * 60 + 30;      // 04:30
-const MORNING_TO   = 12 * 60;          // 12:00
-const SAM_GREETING = 'goodmorning sir';
+const DAY_FROM     = 4 * 60 + 30;      // 04:30 — good morning
+const NOON         = 12 * 60;          // 12:00 — good afternoon
+const EVENING      = 18 * 60;          // 18:00 — good evening, through to 04:30
 const SAM_CPS      = 12;               // characters a second
 const SAM_HOLD_MS  = 3200;             // how long the finished line stays up
 
@@ -3877,9 +3908,12 @@ const samTypeEl = document.getElementById('samtype');
 const awake     = { last: performance.now() };
 const samG      = { msg:'', n:0, t0:0, doneAt:0, on:false };
 
-const isMorning = () => {
+// v3.13: what SAM says when the flick brings the glass back — the line depends on the hour
+const greetingNow = () => {
   const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
-  return m >= MORNING_FROM && m < MORNING_TO;
+  if (m >= EVENING || m < DAY_FROM) return 'good evening sir';   // 18:00 → 04:30
+  if (m >= NOON)                    return 'good afternoon sir'; // 12:00 → 18:00
+  return 'goodmorning sir';                                      // 04:30 → 12:00
 };
 
 function powerOff(){
@@ -3895,7 +3929,7 @@ function powerOn(byGesture){
   state.power = true;
   offEl.classList.remove('on');
   awake.last = performance.now();              // the 30 min start again from the wake
-  if (byGesture && isMorning()) samSay(SAM_GREETING);
+  if (byGesture) samSay(greetingNow());
 }
 
 function samSay(msg){
@@ -3921,6 +3955,16 @@ function stepSam(now){
 function stepAwake(now){
   if (state.hands.some(t => t.fresh)) awake.last = now;
   if (state.power && now - awake.last > IDLE_OFF_MS) powerOff();
+}
+
+/* v3.13: the Scanner is a full-screen app, so SAM's orb steps aside while it is open and comes
+   back the moment it closes */
+let samAwayShown = false;
+function stepSamAway(){
+  const away = scanApp.isOpen;
+  if (samAwayShown === away) return;
+  samAwayShown = away;
+  samEl.classList.toggle('away', away);
 }
 
 /* ---------- boot ---------- */

@@ -44,7 +44,7 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { RoomEnvironment } from '../vendor/three/environments/RoomEnvironment.js';
 
-export const SCANNER_VERSION = '5.4';
+export const SCANNER_VERSION = '5.5';
 
 // resolved from this module, not from the page: works wherever index.html is served from
 const MODEL_URL   = new URL('./model/iphone14.glb', import.meta.url).href;
