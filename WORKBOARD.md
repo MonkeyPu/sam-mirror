@@ -29,6 +29,7 @@ installing Xcode is a ~30 GB download. Nothing else in SAM is blocked; T1–T9 s
 - [x] T11 — SCANNER app, stages 2–6: detection (`detect.js`), automatic capture (`capture.js`), COLMAP reconstruction behind `scanner/server.py` (`reconstruct.js`), WebGL viewer (`viewer.js`), scan library (`library.js`) — orion · v2.30 · scanner/
 - [x] T12 — scanner on the real thing: rewrite it as Nadim asked (two corners pick the area → the empty area becomes the background → the object appears and scanning starts → masks → visual hull in the browser → model in front of you); COLMAP dropped, the server is gone — orion · v2.33 · scanner/
 - [x] T13 — scanner retired: the camera/background/visual-hull scanner (v3.0, `app.js` + `mesh.js` + `view.js`) is deleted and the Scanner is now the iPhone 13's TrueDepth camera — orion · v3.6 · scanner/
+- [>] T21 — scanner: the GRAPHICS OFF mesh is see-through, and SAM takes no cursor input at all (buttons are pinch targets only, the wheel handler is gone) — orion · 2026-12-21 · scanner/scanner.js, scanner/scan.css, index.html
 - [ ] T14 — **paused 2026-12-20 on wifi** — build the SAMScanner iPhone app on Xcode (not installed on the Mac yet) and confirm real TrueDepth depth reaches the Mac: depth format, 640×480 map, valid %, range · scanner/ios/
 - [ ] T15 — depth → point clouds: unproject with `intr`, attach RGB, drop invalid pixels, in the Mac backend (numpy/Open3D if installed) · scanner/server.py
 - [ ] T16 — multi-frame: ICP between successive clouds, object pose, TSDF fusion in Open3D · scanner/
