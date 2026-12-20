@@ -1,4 +1,18 @@
-# SAM — Scanner (v4.0, rebuilt 2026-12-20)
+# SAM — Scanner
+
+**v5.0 (2026-12-20) — the Scanner app is a placeholder 3D model viewer for now.** Opening the
+SCANNER tile loads `model/iphone14.glb` (an Apple iPhone 14 Plus in yellow, every texture embedded
+in the GLB) with three.js vendored in `../vendor/three/` (no CDN, no build step).
+GRAPHICS ON = the model as authored — every texture and colour, lit by a studio environment;
+GRAPHICS OFF = the shape alone, a blue shell under a cyan wireframe. A closed pinch spins the
+model (horizontal travel turns it, vertical travel tilts it), a whole fist drags it around the
+screen, and the round ✕ closes it. `scanner.js` is the layer, `scan.css` its styles.
+
+The pages below describe the iPhone 13 TrueDepth pipeline, which is **paused** (T14–T20, Chest
+note `SAM Scanner Paused`): `ios/` and `server.py` are still here and still work, the viewer
+does not use them.
+
+# SAM — Scanner (v4.0, iPhone 13 TrueDepth — paused)
 
 The scanning head is Nadim's iPhone 13: its front TrueDepth camera measures real depth in
 infra-red and streams it to SAM over the local Wi-Fi. Nothing here uses the mirror's webcam,

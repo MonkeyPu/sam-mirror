@@ -1,110 +1,70 @@
-/* SAM — Scanner (v4.0, iPhone 13 TrueDepth) — the styles for scanner/scanner.js
+/* SAM — Scanner v5.0 — the styles for scanner/scanner.js (the placeholder 3D model viewer)
    Everything is fixed to the WINDOW, never to the mirror's #stage: the stage turns 90° in
    portrait and this layer must not turn with it. SAM's own ink cyan (--ink #69F2FF) and the
    same frosted cards as the rest of the mirror. */
 
-#scan4{
+#scan5{
   position:fixed; left:0; top:0; width:100vw; height:100vh;
   z-index:60; pointer-events:none;
   color:#fff; -webkit-user-select:none; user-select:none;
   --ink:#69F2FF;
-  display:flex; flex-direction:column; align-items:center; gap:12px;
-  padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);
+  background:rgba(3,5,8,.9);
+  -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
 }
-#scan4[hidden]{ display:none; }
-#scan4 *{ box-sizing:border-box; }
+#scan5[hidden]{ display:none; }
+#scan5 *{ box-sizing:border-box; }
 
-/* ---------- the connection bar ---------- */
-#scan4 .sc-bar{
-  width:min(760px, 92vw); padding:13px 20px 12px; border-radius:24px;
+/* the model fills the window; the cards sit over it */
+#scan5 .sc-gl{
+  position:absolute; left:0; top:0; width:100%; height:100%; display:block;
+  pointer-events:none;
+}
+
+/* ---------- the top bar ---------- */
+#scan5 .sc-bar{
+  position:fixed; left:50%; top:calc(env(safe-area-inset-top) + 16px);
+  transform:translateX(-50%); z-index:66;
+  padding:12px 22px 11px; border-radius:24px;
   background:rgba(12,16,20,.64); border:.5px solid rgba(255,255,255,.15);
   -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
   box-shadow:0 22px 64px rgba(0,0,0,.55), inset 0 .5px 0 rgba(255,255,255,.08);
-  display:flex; flex-direction:column; gap:7px;
+  display:flex; flex-direction:column; align-items:center; gap:6px;
 }
-#scan4 .sc-pill{
+#scan5 .sc-pill{
   font-size:11px; letter-spacing:.24em; text-transform:uppercase; color:var(--ink);
+  text-align:center;
 }
-#scan4 .sc-conn{ font-size:13px; line-height:1.3; color:rgba(255,255,255,.74); }
-#scan4 .sc-conn.ok{ color:#8AFFD6; }
-#scan4 .sc-conn.bad{ color:#ff7b7b; }
-#scan4 .sc-conn.busy{ color:rgba(255,255,255,.62); }
-
-/* ---------- the two feeds ---------- */
-#scan4 .sc-feeds{
-  display:flex; gap:12px; align-items:flex-start; justify-content:center;
-  width:min(760px, 92vw);
+#scan5 .sc-pill.bad{ color:#ff8a8a; letter-spacing:.12em; text-transform:none; font-size:12.5px; }
+#scan5 .sc-hint{
+  font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:rgba(255,255,255,.56);
 }
-#scan4 .sc-feed{
-  position:relative; flex:1 1 0; min-width:0;
-  border-radius:22px; overflow:hidden;
-  background:rgba(8,11,14,.72); border:.5px solid rgba(255,255,255,.13);
-  box-shadow:0 18px 48px rgba(0,0,0,.5), inset 0 .5px 0 rgba(255,255,255,.06);
-  aspect-ratio:4 / 3;
-}
-#scan4 .sc-cv{
-  display:block; width:100%; height:100%; object-fit:contain;
-  image-rendering:pixelated;
-}
-#scan4 .sc-lab{
-  position:absolute; left:12px; top:11px;
-  padding:5px 11px; border-radius:999px;
-  background:rgba(8,11,14,.62); border:.5px solid rgba(255,255,255,.13);
-  font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:rgba(255,255,255,.78);
-}
-#scan4 .sc-scale{
-  position:absolute; left:12px; right:12px; bottom:11px;
-  font-size:10.5px; letter-spacing:.06em; color:rgba(255,255,255,.62);
-  text-shadow:0 1px 6px rgba(0,0,0,.7);
-}
-
-/* ---------- the honest readouts ---------- */
-#scan4 .sc-stats{
-  width:min(760px, 92vw); padding:14px 20px; border-radius:24px;
-  background:rgba(12,16,20,.64); border:.5px solid rgba(255,255,255,.15);
-  -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
-  box-shadow:0 22px 64px rgba(0,0,0,.5), inset 0 .5px 0 rgba(255,255,255,.08);
-  display:grid; grid-template-columns:1fr 1fr; gap:9px 26px;
-}
-#scan4 .sc-row{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
-#scan4 .sc-k{
-  font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:rgba(255,255,255,.42);
-}
-#scan4 .sc-v{
-  font-size:13px; font-variant-numeric:tabular-nums; color:rgba(255,255,255,.92);
-}
-#scan4 .sc-note{
-  width:min(760px, 92vw); text-align:center;
-  font-size:12.5px; line-height:1.35; color:rgba(255,255,255,.66);
-}
-#scan4 .sc-note.bad{ color:#ffbcbc; }
 
 /* ---------- the buttons ---------- */
-#scan4 .sc-ctl{
+#scan5 .sc-ctl{
   position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 22px);
   transform:translateX(-50%); z-index:66;
   display:flex; gap:10px; align-items:center; pointer-events:none;
 }
-#scan4 .sc-btn, #scan4 .sc-round{
+#scan5 .sc-btn, #scan5 .sc-round{
   pointer-events:auto; cursor:pointer; font:inherit; color:#fff;
   background:rgba(14,18,22,.72); border:.5px solid rgba(255,255,255,.18);
   -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
   box-shadow:0 12px 34px rgba(0,0,0,.5);
 }
-#scan4 .sc-btn{
+#scan5 .sc-btn{
   padding:12px 22px; border-radius:999px;
   font-size:12.5px; letter-spacing:.16em; text-transform:uppercase;
 }
-#scan4 .sc-btn.sc-go{ border-color:rgba(105,242,255,.55); color:var(--ink); }
-#scan4 .sc-btn:disabled, #scan4 .sc-round:disabled{ opacity:.34; cursor:default; }
-#scan4 .sc-btn:active:not(:disabled), #scan4 .sc-round:active:not(:disabled){ transform:scale(.96); }
-#scan4 .sc-round{
+#scan5 .sc-btn.sc-go{ border-color:rgba(105,242,255,.55); color:var(--ink); }
+#scan5 .sc-btn:disabled, #scan5 .sc-round:disabled{ opacity:.34; cursor:default; }
+#scan5 .sc-btn:active:not(:disabled), #scan5 .sc-round:active:not(:disabled){ transform:scale(.96); }
+#scan5 .sc-round{
   width:46px; height:46px; padding:0; border-radius:50%;
   display:grid; place-items:center; font-size:15px;
 }
 
 /* ---------- which build is on the glass ---------- */
-#scan4 .sc-ver{
+#scan5 .sc-ver{
   position:fixed; right:14px; top:calc(env(safe-area-inset-top) + 14px); z-index:68;
   font-size:10px; letter-spacing:.22em; color:rgba(255,255,255,.34);
 }

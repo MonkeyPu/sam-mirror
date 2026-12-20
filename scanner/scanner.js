@@ -1,23 +1,37 @@
-/* SAM — Scanner, rebuilt 2026-12-20 (v4.0, iPhone 13 TrueDepth)
+/* SAM — Scanner, v5.0 (2026-12-20) — the scanner app is a 3D model viewer, for now a placeholder
 
-   The scanning head is the iPhone 13, not the mirror's webcam. The iPhone runs the SAMScanner
-   companion app (scanner/ios/), which streams its TrueDepth depth maps and colour frames over
-   the local Wi-Fi; the Mac backend (scanner/server.py) relays them to this page on /ws.
+   The iPhone 13 TrueDepth pipeline (scanner/ios/ + scanner/server.py) is paused (T14–T20, see
+   the Chest: SAM Scanner Paused), so opening the SCANNER tile loads a real model instead:
+   an iPhone 14 Plus (scanner/model/iphone14.glb, textures embedded in the GLB) drawn with
+   three.js (vendored in vendor/three/, no CDN).
 
-   Stage 1 — the depth is real and on the glass:
-     · the iPhone's connection, the live colour frame and the live depth map
-     · honest counters: frames, rate, depth resolution, valid depth, near/far
-     · START / FINISH / CANCEL arm and disarm the iPhone's camera
-   Nothing here draws a model yet: the reconstruction that turns these depth maps into a mesh
-   is a later stage, and until it exists there is no progress bar pretending to be one.
+   · GRAPHICS ON  — the model as it was authored: every texture, colour, metalness and normal map,
+                    lit by a studio environment (RoomEnvironment through PMREMGenerator).
+   · GRAPHICS OFF — the shape alone: a solid blue shell under a cyan blue wireframe, so the mesh
+                    reads as a mesh and nothing of the textures is drawn.
 
-   The layer is fixed to the WINDOW, never to the mirror's #stage (the stage turns 90°).
+   The model is moved with the hands: a closed PINCH spins it (horizontal travel = turn around
+   the vertical axis, vertical travel = tilt), a whole FIST drags it around the screen. The hands
+   arrive from index.html as window-space points (opts.hands), because this layer is fixed to the
+   WINDOW and never turns with the mirror's #stage.
 */
 
-export const SCANNER_VERSION = '4.0';
+import * as THREE from '../vendor/three/three.module.min.js';
+import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
+import { RoomEnvironment } from '../vendor/three/environments/RoomEnvironment.js';
 
-const WS_PATH = '/ws?role=sam';
-const RECONNECT_MS = 2000;
+export const SCANNER_VERSION = '5.0';
+
+// resolved from this module, not from the page: works wherever index.html is served from
+const MODEL_URL   = new URL('./model/iphone14.glb', import.meta.url).href;
+const ROT_YAW_K   = 0.0075;   // rad of turn per window px of horizontal hand travel
+const ROT_PITCH_K = 0.0055;   // rad of tilt per window px of vertical hand travel
+const PITCH_MAX   = 1.35;     // rad — the phone never turns past flat
+const START_YAW   = 0.42;     // rad — it opens turned a little, so it reads as a solid at once
+const START_PITCH = 0.10;
+
+const BLUE_SHELL = 0x14317A;  // the solid under the wireframe, GRAPHICS OFF
+const BLUE_WIRE  = 0x69F2FF;  // SAM's own ink — the mesh lines
 
 /* ------------------------------------------------------------------ small helpers */
 const el = (tag, cls, text) => {
@@ -26,373 +40,267 @@ const el = (tag, cls, text) => {
   if (text != null) n.textContent = text;
   return n;
 };
-
-function halfToFloat(h) {
-  const s = (h & 0x8000) >> 15, e = (h & 0x7c00) >> 10, f = h & 0x03ff;
-  if (e === 0) return (s ? -1 : 1) * Math.pow(2, -14) * (f / 1024);
-  if (e === 0x1f) return f ? NaN : (s ? -Infinity : Infinity);
-  return (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / 1024);
-}
-
-const RAMP = [
-  [0.00, [ 10,  24,  60]],
-  [0.25, [ 32, 132, 214]],
-  [0.50, [ 88, 232, 214]],
-  [0.75, [255, 214,  90]],
-  [1.00, [255,  86,  70]],
-];
-
-function ramp(t) {
-  t = Math.max(0, Math.min(1, t));
-  for (let i = 1; i < RAMP.length; i++) {
-    if (t <= RAMP[i][0]) {
-      const [a, ca] = RAMP[i - 1], [b, cb] = RAMP[i];
-      const k = (t - a) / (b - a || 1);
-      return [
-        Math.round(ca[0] + (cb[0] - ca[0]) * k),
-        Math.round(ca[1] + (cb[1] - ca[1]) * k),
-        Math.round(ca[2] + (cb[2] - ca[2]) * k),
-      ];
-    }
-  }
-  return RAMP[RAMP.length - 1][1];
-}
-
-/* "SAMS" | uint32 header length | header JSON | JPEG | Float16 LE depth */
-function parseFrame(buf) {
-  const dv = new DataView(buf);
-  if (buf.byteLength < 8 || dv.getUint32(0) !== 0x53414d53) return null;
-  const hl = dv.getUint32(4);
-  if (!hl || 8 + hl > buf.byteLength) return null;
-  let head;
-  try { head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl))); }
-  catch { return null; }
-  const jpegStart = 8 + hl;
-  const jpegEnd = jpegStart + ((head.rgb && head.rgb.n) || 0);
-  if (jpegEnd > buf.byteLength) return null;
-  return { head, jpeg: buf.slice(jpegStart, jpegEnd), depth: buf.slice(jpegEnd) };
-}
+const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 
 /* ------------------------------------------------------------------ the app */
 export function createScanner(opts = {}) {
   const stage = opts.stage;
   const flash = opts.flash || (() => {});
+  const handsOf = opts.hands || (() => []);
 
   const st = {
     open: false,
-    ws: null,
-    wsOk: false,
-    phone: false,
-    device: '',
-    mode: 'idle',            // idle | capturing | review
-    frames: 0,
-    fps: 0,
-    bytes: 0,
-    startedAt: 0,
-    depthW: 0, depthH: 0, depthFmt: '',
-    valid: 0,
-    near: 0, far: 0,
-    lastAt: 0,
-    rgb: null,
-    depth: null,
-    age: 0,
+    gfx: true,             // GRAPHICS: on = textures and colours, off = the blue mesh
+    note: '',
+    noteBad: false,
   };
+
+  const view = { yaw: START_YAW, pitch: START_PITCH, tx: 0, ty: 0 };
 
   /* ---------- the layer */
   const root = el('div');
-  root.id = 'scan4';
+  root.id = 'scan5';
   root.hidden = true;
 
+  const glCanvas = el('canvas', 'sc-gl');
+
   const bar = el('div', 'sc-bar');
-  const pill = el('span', 'sc-pill', 'scanner · stage 1 · depth capture');
-  const conn = el('span', 'sc-conn', 'connecting to the Mac backend…');
-  bar.append(pill, conn);
-
-  const feeds = el('div', 'sc-feeds');
-
-  const rgbWrap = el('div', 'sc-feed');
-  const rgbCv = el('canvas', 'sc-cv');
-  rgbWrap.append(rgbCv, el('span', 'sc-lab', 'iPhone colour'));
-
-  const depthWrap = el('div', 'sc-feed');
-  const depthCv = el('canvas', 'sc-cv');
-  const scaleEl = el('span', 'sc-scale', '');
-  depthWrap.append(depthCv, el('span', 'sc-lab', 'TrueDepth'), scaleEl);
-
-  feeds.append(rgbWrap, depthWrap);
-
-  const stats = el('div', 'sc-stats');
-  const mkRow = (k) => {
-    const r = el('div', 'sc-row');
-    const kk = el('span', 'sc-k', k);
-    const vv = el('span', 'sc-v', '—');
-    r.append(kk, vv);
-    stats.append(r);
-    return vv;
-  };
-  const vFrames = mkRow('frames');
-  const vRate = mkRow('rate');
-  const vDepth = mkRow('depth map');
-  const vValid = mkRow('valid depth');
-  const vRange = mkRow('range');
-  const vLink = mkRow('link');
-
-  const note = el('div', 'sc-note', '');
+  const pill = el('span', 'sc-pill', 'scanner · placeholder model');
+  const hint = el('span', 'sc-hint', 'pinch to spin · fist to move');
+  bar.append(pill, hint);
 
   const ctl = el('div', 'sc-ctl');
-  const btnStart = el('button', 'sc-btn sc-go', 'START SCANNING');
-  const btnFinish = el('button', 'sc-btn', 'FINISH');
-  const btnCancel = el('button', 'sc-btn', 'CANCEL');
+  const btnGfx = el('button', 'sc-btn sc-go', 'GRAPHICS · ON');
   const btnClose = el('button', 'sc-round', '✕');
-  ctl.append(btnStart, btnFinish, btnCancel, btnClose);
+  ctl.append(btnGfx, btnClose);
 
   const ver = el('div', 'sc-ver', 'v' + SCANNER_VERSION);
 
-  root.append(bar, feeds, stats, note, ctl, ver);
+  root.append(glCanvas, bar, ctl, ver);
   document.body.append(root);
 
-  /* ---------- the socket to the local backend */
-  let retry = 0;
+  /* ---------- three.js: built once, the first time the app opens */
+  const gl = {
+    loading: false, ready: false,
+    renderer: null, scene: null, camera: null,
+    root: null,               // moves the model around the screen
+    spin: null,               // turns it
+    parts: [],                // { mesh, wire, mat } for the GRAPHICS toggle
+    blueMat: null, wireMat: null,
+    wpp: 0.003,               // world units per window px, at the model's depth
+    dist: 4.4,
+    raf: 0,
+  };
 
-  function connect() {
-    if (st.ws && (st.ws.readyState === 0 || st.ws.readyState === 1)) return;
-    const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + WS_PATH;
-    let ws;
-    try { ws = new WebSocket(url); }
-    catch { scheduleRetry(); return; }
-    ws.binaryType = 'arraybuffer';
-    st.ws = ws;
-    setConn('connecting to the Mac backend…', 'busy');
+  function buildGL() {
+    try {
+      gl.renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, alpha: true,
+                                              powerPreference: 'high-performance' });
+    } catch (err) {
+      note('no WebGL on this device', true);
+      return false;
+    }
+    gl.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    gl.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    gl.renderer.toneMappingExposure = 1.05;
+    gl.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    gl.renderer.setClearColor(0x000000, 0);
 
-    ws.onopen = () => {
-      st.wsOk = true;
-      setConn('backend connected · looking for the iPhone…', 'busy');
-      send({ t: 'hello', role: 'sam', device: navigator.userAgent.slice(0, 40) });
-    };
-    ws.onmessage = (ev) => {
-      if (typeof ev.data === 'string') { onJson(ev.data); return; }
-      onFrame(ev.data);
-    };
-    ws.onclose = () => {
-      st.ws = null; st.wsOk = false; st.phone = false;
-      setConn('backend not running — start serve.command', 'bad');
-      scheduleRetry();
-    };
-    ws.onerror = () => {};
+    gl.scene = new THREE.Scene();
+    gl.camera = new THREE.PerspectiveCamera(32, 1, 0.01, 100);
+
+    // a studio to reflect: the phone is mostly polished metal and glass, which read as black
+    // without something to reflect
+    const pmrem = new THREE.PMREMGenerator(gl.renderer);
+    gl.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    gl.root = new THREE.Group();
+    gl.spin = new THREE.Group();
+    gl.spin.rotation.order = 'YXZ';
+    gl.root.add(gl.spin);
+    gl.scene.add(gl.root);
+
+    gl.blueMat = new THREE.MeshBasicMaterial({
+      color: BLUE_SHELL, side: THREE.FrontSide,
+      polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+    });
+    gl.wireMat = new THREE.MeshBasicMaterial({
+      color: BLUE_WIRE, wireframe: true, transparent: true, opacity: 0.55, depthWrite: false,
+    });
+
+    gl.ready = true;
+    return true;
   }
 
-  function scheduleRetry() {
-    clearTimeout(retry);
-    retry = setTimeout(connect, RECONNECT_MS);
-  }
+  function loadModel() {
+    if (gl.loading || (gl.ready && gl.spin.children.length)) return;
+    if (!gl.ready && !buildGL()) return;
+    gl.loading = true;
+    note('loading model…');
+    new GLTFLoader().load(MODEL_URL, (gltf) => {
+      gl.loading = false;
+      const model = gltf.scene;
+      model.updateMatrixWorld(true);
 
-  function send(obj) {
-    if (st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify(obj));
-  }
+      // centre the model on the origin and give it a known size (largest side = 2 units)
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const centre = box.getCenter(new THREE.Vector3());
+      const k = 2 / Math.max(size.x, size.y, size.z, 1e-6);
+      const fit = new THREE.Group();
+      fit.add(model);
+      fit.position.copy(centre).multiplyScalar(-1);
+      fit.scale.setScalar(k);
+      gl.spin.add(fit);
+      gl.radius = size.length() / 2 * k;
 
-  function setConn(text, kind) {
-    conn.textContent = text;
-    conn.className = 'sc-conn' + (kind ? ' ' + kind : '');
-  }
-
-  function onJson(text) {
-    let m;
-    try { m = JSON.parse(text); } catch { return; }
-    if (m.t === 'status') {
-      st.phone = !!m.phone;
-      st.device = m.device || '';
-      paintConn();
-    } else if (m.t === 'stats') {
-      st.frames = m.frames || 0;
-      st.fps = m.fps || 0;
-      st.bytes = m.bytes || 0;
-      st.age = m.lastFrameAge == null ? null : m.lastFrameAge;
-      if (m.depth) { st.depthW = m.depth.w || st.depthW; st.depthH = m.depth.h || st.depthH; }
-      if (m.stats) {
-        st.valid = m.stats.valid || 0;
-        st.near = m.stats.near || 0;
-        st.far = m.stats.far || 0;
+      // one wireframe twin per surface, hidden until GRAPHICS goes off. The surfaces are listed
+      // first: a wire added mid-walk would be walked too, and grow a wire of its own
+      const surf = [];
+      model.traverse(o => { if (o.isMesh) surf.push(o); });
+      gl.parts.length = 0;
+      for (const o of surf) {
+        const wire = new THREE.Mesh(o.geometry, gl.wireMat);
+        wire.visible = false;
+        wire.frustumCulled = false;
+        o.add(wire);
+        gl.parts.push({ mesh: o, wire, mat: o.material });
       }
-      if (m.phone !== undefined) st.phone = !!m.phone;
-      if (m.device !== undefined) st.device = m.device || '';
-      paint();
-    } else if (m.t === 'hello' && m.role === 'iphone') {
-      st.phone = true;
-      st.device = m.device || '';
-      paintConn();
-    } else if (m.t === 'command' && m.cmd === 'reset') {
-      st.frames = 0;
-      paint();
+      applyGraphics();
+      applyView();
+      fitGL();
+      note('');
+      if (st.open) startLoop();
+    }, undefined, () => {
+      gl.loading = false;
+      note('the model did not load — scanner/model/iphone14.glb is missing', true);
+    });
+  }
+
+  /* ---------- fitting the camera to the window */
+  function fitGL() {
+    if (!gl.ready) return;
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    gl.renderer.setSize(w, h, false);
+    gl.camera.aspect = w / h;
+    const halfV = Math.tan(gl.camera.fov * Math.PI / 360);
+    const halfTight = Math.min(halfV, halfV * gl.camera.aspect);   // the tighter of the two axes
+    gl.dist = (gl.radius || 1.2) / Math.max(0.05, halfTight) * 1.12;
+    gl.camera.position.set(0, 0, gl.dist);
+    gl.camera.lookAt(0, 0, 0);
+    gl.camera.updateProjectionMatrix();
+    gl.wpp = (2 * gl.dist * halfV) / h;      // world units per window pixel at the model's depth
+    gl.shown = w + 'x' + h;
+    applyView();
+  }
+
+  /* ---------- the view: the spin and the offset the hands set */
+  function applyView() {
+    if (!gl.ready) return;
+    gl.spin.rotation.y = view.yaw;
+    gl.spin.rotation.x = clamp(view.pitch, -PITCH_MAX, PITCH_MAX);
+    gl.root.position.set(view.tx * gl.wpp, -view.ty * gl.wpp, 0);
+  }
+
+  function clampView() {
+    const mx = Math.max(0, window.innerWidth / 2 - 70);
+    const my = Math.max(0, window.innerHeight / 2 - 70);
+    view.tx = clamp(view.tx, -mx, mx);
+    view.ty = clamp(view.ty, -my, my);
+  }
+
+  /* ---------- GRAPHICS: textures and colours, or the blue mesh */
+  function applyGraphics() {
+    for (const p of gl.parts) {
+      p.mesh.material = st.gfx ? p.mat : gl.blueMat;
+      p.wire.visible = !st.gfx;
     }
+    btnGfx.textContent = st.gfx ? 'GRAPHICS · ON' : 'GRAPHICS · OFF';
   }
-
-  function paintConn() {
-    if (!st.wsOk) { setConn('backend not running — start serve.command', 'bad'); return; }
-    if (st.phone) setConn('iPhone connected · ' + (st.device || 'TrueDepth'), 'ok');
-    else setConn('no iPhone — open SAM Scanner on the iPhone 13', 'busy');
-    paint();
+  function toggleGraphics() {
+    st.gfx = !st.gfx;
+    applyGraphics();
   }
-
-  /* ---------- a frame arrives */
-  function onFrame(buf) {
-    const f = parseFrame(buf);
-    if (!f) return;
-    st.lastAt = performance.now();
-    st.frames = Math.max(st.frames, f.head.seq || 0);
-    if (f.head.depth) {
-      st.depthW = f.head.depth.w;
-      st.depthH = f.head.depth.h;
-      st.depthFmt = f.head.depth.fmt;
-    }
-    if (f.head.stats) {
-      st.valid = f.head.stats.valid || 0;
-      st.near = f.head.stats.near || 0;
-      st.far = f.head.stats.far || 0;
-    }
-    drawRGB(f.jpeg);
-    drawDepth(f.depth);
-    paint();
-  }
-
-  function drawRGB(jpeg) {
-    if (!st.open) return;
-    createImageBitmap(new Blob([jpeg], { type: 'image/jpeg' })).then((bm) => {
-      if (rgbCv.width !== bm.width || rgbCv.height !== bm.height) {
-        rgbCv.width = bm.width; rgbCv.height = bm.height;
-      }
-      const ctx = rgbCv.getContext('2d');
-      // the front camera's buffer is unmirrored (that is what keeps it aligned with the depth
-      // map) — flip both here, for the eye only
-      ctx.save();
-      ctx.setTransform(-1, 0, 0, 1, rgbCv.width, 0);
-      ctx.drawImage(bm, 0, 0);
-      ctx.restore();
-      bm.close();
-    }).catch(() => {});
-  }
-
-  function drawDepth(buf) {
-    if (!st.open || !st.depthW || !st.depthH) return;
-    const n = st.depthW * st.depthH;
-    if (buf.byteLength < n * 2) return;
-    if (depthCv.width !== st.depthW || depthCv.height !== st.depthH) {
-      depthCv.width = st.depthW; depthCv.height = st.depthH;
-    }
-    const u16 = new Uint16Array(buf, 0, n);
-    const vals = new Float32Array(n);
-    let lo = Infinity, hi = -Infinity, valid = 0;
-    for (let i = 0; i < n; i++) {
-      const v = halfToFloat(u16[i]);
-      if (v > 0 && Number.isFinite(v) && v < 10) {
-        vals[i] = v; valid++;
-        if (v < lo) lo = v;
-        if (v > hi) hi = v;
-      }
-    }
-    const ctx = depthCv.getContext('2d');
-    const img = ctx.createImageData(st.depthW, st.depthH);
-    const span = hi > lo ? hi - lo : 1;
-    for (let y = 0; y < st.depthH; y++) {
-      for (let x = 0; x < st.depthW; x++) {
-        const i = y * st.depthW + x;
-        const o = (y * st.depthW + (st.depthW - 1 - x)) * 4;   // mirrored, like the colour feed
-        const v = vals[i];
-        if (!v) { img.data[o + 3] = 0; continue; }
-        const c = ramp((v - lo) / span);
-        img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-    st.valid = valid / n;
-    st.near = valid ? lo : 0;
-    st.far = valid ? hi : 0;
-    scaleEl.textContent = valid
-      ? (lo.toFixed(2) + ' m near · ' + hi.toFixed(2) + ' m far')
-      : 'no valid depth in this frame';
-  }
-
-  /* ---------- the readouts (all of them measured, none of them invented) */
-  function paint() {
-    if (!st.open) return;
-    vFrames.textContent = String(st.frames);
-    vRate.textContent = st.fps ? st.fps.toFixed(1) + ' fps' : '—';
-    vDepth.textContent = st.depthW ? st.depthW + ' × ' + st.depthH +
-      (st.depthFmt ? ' · ' + st.depthFmt : '') : '—';
-    vValid.textContent = st.valid ? (st.valid * 100).toFixed(1) + ' %' : '—';
-    vRange.textContent = st.near ? st.near.toFixed(2) + ' – ' + st.far.toFixed(2) + ' m' : '—';
-    vLink.textContent = st.wsOk ? (st.phone ? 'iPhone → Mac → SAM' : 'waiting for iPhone') : 'no backend';
-
-    if (st.frames && st.startedAt && st.mode === 'capturing') {
-      const secs = (performance.now() - st.startedAt) / 1000;
-      note.textContent = 'capturing · ' + secs.toFixed(0) + ' s · ' +
-        Math.round(st.bytes / 1024) + ' KB received';
-      note.className = 'sc-note';
-    } else if (st.mode === 'review') {
-      const secs = st.startedAt ? (performance.now() - st.startedAt) / 1000 : 0;
-      note.textContent = 'capture finished · ' + st.frames + ' frames · ' + secs.toFixed(0) +
-        ' s · no mesh yet (reconstruction is the next stage)';
-      note.className = 'sc-note';
-    } else if (st.age != null && st.age > 3) {
-      note.textContent = 'no frames for ' + st.age.toFixed(1) + ' s — is the iPhone awake and streaming?';
-      note.className = 'sc-note bad';
-    } else {
-      note.textContent = 'hold the object 25–60 cm in front of the iPhone\'s TrueDepth camera';
-      note.className = 'sc-note';
-    }
-    btnStart.disabled = !st.phone || st.mode === 'capturing';
-    btnFinish.disabled = st.mode !== 'capturing';
-    btnCancel.disabled = st.mode === 'idle';
-    pill.textContent = st.mode === 'capturing' ? 'capturing true depth'
-      : st.mode === 'review' ? 'capture finished'
-      : 'scanner · stage 1 · depth capture';
-  }
-
-  /* ---------- what the buttons do */
-  function startScan() {
-    if (!st.phone) return;
-    st.mode = 'capturing';
-    st.startedAt = performance.now();
-    st.frames = 0;
-    st.bytes = 0;
-    send({ t: 'command', cmd: 'start' });
-    flash('SCANNING');
-    paint();
-  }
-
-  function finishScan() {
-    if (st.mode !== 'capturing') return;
-    st.mode = 'review';
-    send({ t: 'command', cmd: 'stop' });
-    flash('CAPTURE FINISHED');
-    paint();
-  }
-
-  function cancelScan() {
-    st.mode = 'idle';
-    st.startedAt = 0;
-    st.frames = 0;
-    st.bytes = 0;
-    st.valid = 0; st.near = 0; st.far = 0;
-    send({ t: 'command', cmd: 'reset' });
-    send({ t: 'reset' });
-    clearCanvases();
-    flash('SCAN CANCELLED');
-    paint();
-  }
-
-  function clearCanvases() {
-    for (const cv of [rgbCv, depthCv]) {
-      const ctx = cv.getContext('2d');
-      ctx.clearRect(0, 0, cv.width, cv.height);
-    }
-    scaleEl.textContent = '';
-  }
-
-  btnStart.addEventListener('click', (e) => { e.stopPropagation(); startScan(); });
-  btnFinish.addEventListener('click', (e) => { e.stopPropagation(); finishScan(); });
-  btnCancel.addEventListener('click', (e) => { e.stopPropagation(); cancelScan(); });
+  btnGfx.addEventListener('click', (e) => { e.stopPropagation(); toggleGraphics(); });
   btnClose.addEventListener('click', (e) => { e.stopPropagation(); close(); });
   root.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+  function note(msg, bad) {
+    st.note = msg; st.noteBad = !!bad;
+    if (!msg){ pill.textContent = 'scanner · placeholder model'; pill.classList.remove('bad'); return; }
+    pill.textContent = 'scanner · ' + msg;
+    pill.classList.toggle('bad', !!bad);
+  }
+
+  /* ---------- the render loop, while the app is open */
+  function startLoop() {
+    if (gl.raf || !gl.ready) return;
+    const step = () => {
+      gl.raf = requestAnimationFrame(step);
+      if (!st.open) return;
+      const size = window.innerWidth + 'x' + window.innerHeight;
+      if (size !== gl.shown) fitGL();
+      gl.renderer.render(gl.scene, gl.camera);
+    };
+    gl.raf = requestAnimationFrame(step);
+  }
+  function stopLoop() { cancelAnimationFrame(gl.raf); gl.raf = 0; }
+  window.addEventListener('resize', () => { if (st.open) fitGL(); }, { passive: true });
+
+  /* ---------- the hands: a pinch spins, a fist moves --------------------------------
+     the points arrive in WINDOW pixels (opts.hands), the same space as this layer */
+  const held = {
+    spin: new Map(),       // track idx -> { x, y, yaw, pitch } where the pinch landed
+    move: new Map(),       // track idx -> { x, y, tx, ty } where the fist closed
+  };
+
+  function overButton(tips) {
+    const pad = 8;
+    for (const b of [btnGfx, btnClose]) {
+      const r = b.getBoundingClientRect();
+      for (const p of [tips.a, tips.b]) {
+        if (p.x >= r.left - pad && p.x <= r.right + pad &&
+            p.y >= r.top - pad && p.y <= r.bottom + pad) return true;
+      }
+    }
+    return false;
+  }
+
+  function track(now) {
+    if (!st.open) return;
+    const hands = handsOf() || [];
+    const live = new Set(hands.map(h => h.idx));
+    for (const idx of [...held.spin.keys()]) if (!live.has(idx)) held.spin.delete(idx);
+    for (const idx of [...held.move.keys()]) if (!live.has(idx)) held.move.delete(idx);
+
+    for (const h of hands) {
+      if (h.fist) {                              // a whole fist drags the model around the screen
+        held.spin.delete(h.idx);
+        const m = held.move.get(h.idx);
+        if (!m) held.move.set(h.idx, { x: h.palm.x, y: h.palm.y, tx: view.tx, ty: view.ty });
+        else {
+          view.tx = m.tx + (h.palm.x - m.x);
+          view.ty = m.ty + (h.palm.y - m.y);
+          clampView();
+        }
+        continue;
+      }
+      held.move.delete(h.idx);
+
+      if (!h.pinch) { held.spin.delete(h.idx); continue; }
+      const g = held.spin.get(h.idx);
+      if (!g) {                                  // a pinch that lands on a button presses it and spins nothing
+        held.spin.set(h.idx, { btn: overButton(h.tips), x: h.tips.x, y: h.tips.y,
+                               yaw: view.yaw, pitch: view.pitch });
+        continue;
+      }
+      if (g.btn) continue;
+      view.yaw = g.yaw + (h.tips.x - g.x) * ROT_YAW_K;
+      view.pitch = clamp(g.pitch + (h.tips.y - g.y) * ROT_PITCH_K, -PITCH_MAX, PITCH_MAX);
+    }
+    applyView();
+  }
 
   /* ---------- the pinch targets (the mirror has no pointer: every control is also a target) */
   function stageBox(node) {
@@ -414,10 +322,8 @@ export function createScanner(opts = {}) {
       out.push({ x: b.left + b.width / 2, y: b.top + b.height / 2,
                  rw: Math.max(14, b.width / 2), rh: Math.max(12, b.height / 2), item });
     };
-    add(btnStart,  { name: 'SCANNER: START', draggable: false, press(){ startScan(); } });
-    add(btnFinish, { name: 'SCANNER: FINISH', draggable: false, press(){ finishScan(); } });
-    add(btnCancel, { name: 'SCANNER: CANCEL', draggable: false, press(){ cancelScan(); } });
-    add(btnClose,  { name: 'SCANNER: CLOSE', draggable: false, press(){ close(); } });
+    add(btnGfx,   { name: 'SCANNER: GRAPHICS', draggable: false, press(){ toggleGraphics(); } });
+    add(btnClose, { name: 'SCANNER: CLOSE',    draggable: false, press(){ close(); } });
     return out;
   }
 
@@ -426,8 +332,9 @@ export function createScanner(opts = {}) {
     if (st.open) return;
     st.open = true;
     root.hidden = false;
-    connect();
-    paintConn();
+    fitGL();
+    loadModel();
+    startLoop();
     flash('SCANNER');
   }
 
@@ -435,29 +342,19 @@ export function createScanner(opts = {}) {
     if (!st.open) return;
     st.open = false;
     root.hidden = true;
-    if (st.mode === 'capturing') send({ t: 'command', cmd: 'stop' });
-    st.mode = 'idle';
-    st.startedAt = 0;
-    clearCanvases();
+    stopLoop();
+    held.spin.clear();
+    held.move.clear();
     flash('SCANNER OFF');
   }
-
-  /* keep the readouts honest when the phone goes quiet */
-  setInterval(() => {
-    if (!st.open || !st.wsOk) return;
-    const age = st.lastAt ? (performance.now() - st.lastAt) / 1000 : null;
-    st.age = age;
-    paint();
-  }, 500);
 
   return {
     el: root,
     open, close,
     layout() {},
-    targets,
+    targets, track,
     get isOpen() { return st.open; },
-    get mode() { return st.mode; },
-    get frames() { return st.frames; },
-    _st: st,
+    get graphics() { return st.gfx; },
+    _st: st, _gl: gl, _view: view,
   };
 }

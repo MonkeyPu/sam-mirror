@@ -564,7 +564,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.6</span></div>
+  <div id="mark">SAM<span id="ver">v3.7</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -681,9 +681,9 @@
 <script type="module">
 import { FilesetResolver, HandLandmarker, PoseLandmarker }
   from "./vendor/mediapipe/vision_bundle.js";
-// the Scanner app — the iPhone 13's TrueDepth camera is the scanning head: scanner/scanner.js
-// is the mirror's own layer, scanner/server.py the local backend it talks to, scanner/ios/ the
-// companion app that runs on the iPhone
+// the Scanner app — v5.0 is a placeholder 3D model viewer: scanner/scanner.js draws
+// scanner/model/iphone14.glb through the vendored three.js. The paused iPhone 13 TrueDepth
+// capture its own layer used to show lives in scanner/ios/ and scanner/server.py
 import { createScanner } from "./scanner/scanner.js";
 
 // MediaPipe is vendored in vendor/mediapipe/ — the JS bundle, the wasm and both models
@@ -2066,10 +2066,11 @@ function boxOf(el){
 
 /* v3.5: with SKELETON off the hands still show where a card covers the mirror. The skeleton is
    clipped to whichever cards are open, so it draws only over the menu area and nowhere else on
-   the glass. Every card carries the `open` class while it is up. */
+   the glass. Every card carries the `open` class while it is up — except Fitter's column, which
+   is left out (v3.7): the skeleton is not drawn in front of the Fitter buttons. */
 function cardRects(){
   const out = [];
-  for (const el of [libEl, schedEl, panelEl, fitterEl, wardEl, happEl]){
+  for (const el of [libEl, schedEl, panelEl, wardEl, happEl]){
     if (!el || !el.classList.contains('open')) continue;
     const r = boxOf(el);
     if (r.width > 2 && r.height > 2) out.push(r);
@@ -2524,13 +2525,15 @@ function updateHud(now, dt){
     if (hud.size && t.idx === hud.size.idx) continue;       // that hand is sizing a held item
     // the pinch that pressed something is done: opening the scanner from its tile empties the
     // holds, and without this the same closed pinch would press the scanner's area at once
-    if (hud.spent.has(t.idx)){
-      if (pinchRatio(t) > GRAB_OFF) hud.spent.delete(t.idx);   // fingers open: the next pinch is new
-      continue;
-    }
+    // v3.7: a spent pinch is barred from PRESSING again, not from dragging — it still drags the
+    // element it pressed (its entry is in hud.holds), so a pinch on the gear, the clock, SAM or
+    // Fitter's column grabs and moves it like every pressOnRelease element already did
+    const spent = hud.spent.has(t.idx);
+    if (spent && pinchRatio(t) > GRAB_OFF) hud.spent.delete(t.idx);   // fingers open: the next pinch is new
 
     if (t.fist){
       hud.holds.delete(t.idx);
+      if (spent) continue;                                  // the pinch that pressed is not a fist grab
       if (hud.grab || hud.size) continue;                   // one item at a time
       const pp = palmPoint(t);
       const hit = targetAt(targets, { a: pp, b: pp });
@@ -2557,6 +2560,7 @@ function updateHud(now, dt){
       continue;
     }
 
+    if (spent) continue;                                    // a spent pinch presses nothing more
     if (r >= PINCH_ON) continue;                            // not pinching
     const p = pinchTips(t);
     const hit = targetAt(targets, p);
@@ -3368,6 +3372,7 @@ function tick(now){
   trackScroll(now);               // pinch on the settings card and move it up/down = scroll the list
   stepScroll(now);                // the step eases in instead of jumping
   followSchedBtn();               // the timetable card keeps up with its button
+  scanApp.track(now);             // the scanner's model: a pinch spins it, a fist moves it
 
   // Fitter's pose model runs only while Fitter is on the stage
   if (fitter.open && pose && video.readyState >= 2 && video.currentTime !== lastPoseTime){
@@ -3746,15 +3751,31 @@ async function refreshHealthApp(){
   }
 }
 
-/* ---------- the SCANNER app — replaced 2026-12-20 (v3.6, iPhone 13 TrueDepth)
+/* ---------- the SCANNER app — v5.0 (2026-12-20): a placeholder 3D model viewer
 
-   The scanning head is the iPhone 13, not the mirror's webcam. scanner/scanner.js is this
-   page's layer, scanner/server.py the local backend (static files + the /ws socket), and
-   scanner/ios/ the SAMScanner companion app that streams the TrueDepth depth maps. The layer
-   is fixed to the WINDOW, not to #stage, so the mirror's 90° turn never moves it. */
+   The iPhone 13 TrueDepth capture (scanner/ios/ + scanner/server.py) is paused until Xcode is
+   installed (T14–T20), so the SCANNER tile now opens a real model instead: scanner/scanner.js
+   loads scanner/model/iphone14.glb with the vendored three.js. GRAPHICS ON shows every texture
+   and colour, GRAPHICS OFF the shape as a blue mesh; a closed pinch spins it, a fist moves it.
+   The layer is fixed to the WINDOW, not to #stage, so the mirror's 90° turn never moves it. */
+function toWindowPt(p){
+  if (!S.rot) return { x: p.x, y: p.y };
+  return { x: p.y, y: window.innerHeight - p.x };
+}
+
 const scanApp = createScanner({
   stage: stageEl,
   flash: actionFlash,
+  // the hands in WINDOW pixels — project() answers in stage pixels, so they come back out of
+  // the stage's 90° turn before the scanner sees them
+  hands: () => state.hands.filter(t => t.fresh).map(t => {
+    const pt = pinchTips(t), pp = palmPoint(t);
+    return {
+      idx: t.idx, fist: !!t.fist, pinch: pinchRatio(t) <= GRAB_OFF,
+      tips: { a: toWindowPt(pt.a), b: toWindowPt(pt.b), x: toWindowPt(pt).x, y: toWindowPt(pt).y },
+      palm: toWindowPt(pp),
+    };
+  }),
 });
 
 function openScanner(){
