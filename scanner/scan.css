@@ -8,9 +8,9 @@
   z-index:60; pointer-events:none;
   color:#fff; -webkit-user-select:none; user-select:none;
   --ink:#69F2FF;
-  background:rgba(3,5,8,.9);
-  -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
 }
+/* v5.1: no backdrop — the model floats on the mirror itself, over the camera reflection and the
+   HUD, the way every other element does. The canvas is already cleared to alpha 0. */
 #scan5[hidden]{ display:none; }
 #scan5 *{ box-sizing:border-box; }
 

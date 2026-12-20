@@ -11,16 +11,21 @@
                     reads as a mesh and nothing of the textures is drawn.
 
    The model is moved with the hands: a closed PINCH spins it (horizontal travel = turn around
-   the vertical axis, vertical travel = tilt), a whole FIST drags it around the screen. The hands
-   arrive from index.html as window-space points (opts.hands), because this layer is fixed to the
-   WINDOW and never turns with the mirror's #stage.
+   the vertical axis, vertical travel = tilt), a whole FIST drags it around the screen, and a
+   SECOND closed pinch makes a two-hand size — bring the hands apart to grow it, together to
+   shrink it, exactly like a HUD element (the size is damped and eased). The hands arrive from
+   index.html as window-space points (opts.hands), because this layer is fixed to the WINDOW
+   and never turns with the mirror's #stage.
+
+   v5.1 (2026-12-20): no black backdrop (it floats on the mirror), the pivot is the model's own
+   centre, and the two-hand pinch sizes it.
 */
 
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { RoomEnvironment } from '../vendor/three/environments/RoomEnvironment.js';
 
-export const SCANNER_VERSION = '5.0';
+export const SCANNER_VERSION = '5.1';
 
 // resolved from this module, not from the page: works wherever index.html is served from
 const MODEL_URL   = new URL('./model/iphone14.glb', import.meta.url).href;
@@ -29,6 +34,13 @@ const ROT_PITCH_K = 0.0055;   // rad of tilt per window px of vertical hand trav
 const PITCH_MAX   = 1.35;     // rad — the phone never turns past flat
 const START_YAW   = 0.42;     // rad — it opens turned a little, so it reads as a solid at once
 const START_PITCH = 0.10;
+// two-hand size, the HUD's own numbers: the travel is damped, the size eases, a slipped pinch
+// has a moment of grace, and the model cannot shrink to nothing or grow without end
+const SCALE_DAMP   = 0.55;
+const SCALE_SMOOTH = 200;     // ms
+const SCALE_GRACE  = 160;     // ms
+const SCALE_MIN    = 0.3;
+const SCALE_MAX    = 4.0;
 
 const BLUE_SHELL = 0x14317A;  // the solid under the wireframe, GRAPHICS OFF
 const BLUE_WIRE  = 0x69F2FF;  // SAM's own ink — the mesh lines
@@ -55,7 +67,7 @@ export function createScanner(opts = {}) {
     noteBad: false,
   };
 
-  const view = { yaw: START_YAW, pitch: START_PITCH, tx: 0, ty: 0 };
+  const view = { yaw: START_YAW, pitch: START_PITCH, tx: 0, ty: 0, s: 1 };
 
   /* ---------- the layer */
   const root = el('div');
@@ -66,7 +78,7 @@ export function createScanner(opts = {}) {
 
   const bar = el('div', 'sc-bar');
   const pill = el('span', 'sc-pill', 'scanner · placeholder model');
-  const hint = el('span', 'sc-hint', 'pinch to spin · fist to move');
+  const hint = el('span', 'sc-hint', 'pinch to spin · two hands to resize · fist to move');
   bar.append(pill, hint);
 
   const ctl = el('div', 'sc-ctl');
@@ -150,8 +162,12 @@ export function createScanner(opts = {}) {
       const k = 2 / Math.max(size.x, size.y, size.z, 1e-6);
       const fit = new THREE.Group();
       fit.add(model);
-      fit.position.copy(centre).multiplyScalar(-1);
+      // the box centre goes to the origin of the spin group, so the model turns about its own
+      // centre. Three composes T·R·S, so the translation has to carry the same k as the scale
+      // (v5.1: it used to be -centre unscaled, which left the pivot off-centre — it swung round
+      // a corner once it was scaled)
       fit.scale.setScalar(k);
+      fit.position.copy(centre).multiplyScalar(-k);
       gl.spin.add(fit);
       gl.radius = size.length() / 2 * k;
 
@@ -200,6 +216,7 @@ export function createScanner(opts = {}) {
     if (!gl.ready) return;
     gl.spin.rotation.y = view.yaw;
     gl.spin.rotation.x = clamp(view.pitch, -PITCH_MAX, PITCH_MAX);
+    gl.spin.scale.setScalar(view.s);
     gl.root.position.set(view.tx * gl.wpp, -view.ty * gl.wpp, 0);
   }
 
@@ -253,6 +270,8 @@ export function createScanner(opts = {}) {
   const held = {
     spin: new Map(),       // track idx -> { x, y, yaw, pitch } where the pinch landed
     move: new Map(),       // track idx -> { x, y, tx, ty } where the fist closed
+    size: null,            // { i0, i1, s0, d0, ox, oy, out } while two hands size it
+    t: 0,                  // the last frame's time, for the size easing
   };
 
   function overButton(tips) {
@@ -269,12 +288,44 @@ export function createScanner(opts = {}) {
 
   function track(now) {
     if (!st.open) return;
+    const dt = clamp(now - (held.t || now), 8, 64);
+    held.t = now;
     const hands = handsOf() || [];
     const live = new Set(hands.map(h => h.idx));
     for (const idx of [...held.spin.keys()]) if (!live.has(idx)) held.spin.delete(idx);
     for (const idx of [...held.move.keys()]) if (!live.has(idx)) held.move.delete(idx);
 
+    // two closed pinches size it, the way the HUD elements do: the first hand holds, a second
+    // closed pinch makes the distance between the two pinch points the handle (damped, eased),
+    // and the model rides the point between the hands. Either hand opening drops the size and
+    // leaves it where it is
+    const sz = held.size;
+    if (sz) {
+      const a = hands.find(h => h.idx === sz.i0), b = hands.find(h => h.idx === sz.i1);
+      if (a && b && a.pinch && b.pinch && !a.fist && !b.fist) {
+        sz.out = 0;
+        const pa = a.tips, pb = b.tips;
+        const d = Math.max(24, Math.hypot(pb.x - pa.x, pb.y - pa.y));
+        const want = clamp(sz.s0 * Math.pow(d / sz.d0, SCALE_DAMP), SCALE_MIN, SCALE_MAX);
+        view.s += (want - view.s) * Math.min(1, dt / SCALE_SMOOTH);
+        view.tx = (pa.x + pb.x) / 2 - window.innerWidth  / 2 + sz.ox;
+        view.ty = (pa.y + pb.y) / 2 - window.innerHeight / 2 + sz.oy;
+        clampView();
+      } else {
+        sz.out += dt;
+        if (sz.out >= SCALE_GRACE) {
+          held.size = null;
+          // a hand still pinching spins again from where it is — no jump in the yaw
+          for (const h of hands)
+            if (h.pinch && !h.fist)
+              held.spin.set(h.idx, { btn: false, x: h.tips.x, y: h.tips.y,
+                                     yaw: view.yaw, pitch: view.pitch });
+        }
+      }
+    }
+
     for (const h of hands) {
+      if (held.size) continue;                   // both hands are taken by the size
       if (h.fist) {                              // a whole fist drags the model around the screen
         held.spin.delete(h.idx);
         const m = held.move.get(h.idx);
@@ -290,8 +341,26 @@ export function createScanner(opts = {}) {
 
       if (!h.pinch) { held.spin.delete(h.idx); continue; }
       const g = held.spin.get(h.idx);
-      if (!g) {                                  // a pinch that lands on a button presses it and spins nothing
-        held.spin.set(h.idx, { btn: overButton(h.tips), x: h.tips.x, y: h.tips.y,
+      if (!g) {
+        // a second closed pinch while the first holds the model sizes it; a pinch that lands on
+        // a button presses it and does neither
+        const onBtn = overButton(h.tips);
+        if (!onBtn) {
+          for (const [j, o] of held.spin) {
+            if (j === h.idx || o.btn) continue;
+            const first = hands.find(t => t.idx === j);
+            if (!first || !first.pinch || first.fist) continue;
+            const mx = (h.tips.x + first.tips.x) / 2 - window.innerWidth  / 2;
+            const my = (h.tips.y + first.tips.y) / 2 - window.innerHeight / 2;
+            held.size = { i0: j, i1: h.idx, s0: view.s, out: 0,
+                          d0: Math.max(24, Math.hypot(h.tips.x - first.tips.x, h.tips.y - first.tips.y)),
+                          ox: view.tx - mx, oy: view.ty - my };
+            held.spin.delete(h.idx);
+            break;
+          }
+        }
+        if (held.size) continue;
+        held.spin.set(h.idx, { btn: onBtn, x: h.tips.x, y: h.tips.y,
                                yaw: view.yaw, pitch: view.pitch });
         continue;
       }
@@ -345,6 +414,7 @@ export function createScanner(opts = {}) {
     stopLoop();
     held.spin.clear();
     held.move.clear();
+    held.size = null;
     flash('SCANNER OFF');
   }
 
