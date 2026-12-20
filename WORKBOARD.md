@@ -4,7 +4,7 @@ The claim board for agents working on SAM. Rules in `AGENTS.md`.
 
 `[ ]` open · `[>]` claimed (agent · date time · files) · `[x]` done (version)
 
-**Current version:** v3.5 · **Next version:** v3.6
+**Current version:** v3.6 · **Next version:** v3.7
 
 **Where it stands (2026-12-17):** the iPad prototype is `index.html` alone — camera as the
 mirror, hand tracking, the app library. Health arrives through `health/` (Apple Health →
@@ -25,7 +25,14 @@ written but not built — blocked on Xcode.
 - [x] T10 — settings list scroll: the index + middle extend/contract flick is gone (v3.3) — a pinch on the card now drags the list; `DRAG_SLOP` 22 px is the only threshold to tune · index.html
 - [x] T11 — SCANNER app, stages 2–6: detection (`detect.js`), automatic capture (`capture.js`), COLMAP reconstruction behind `scanner/server.py` (`reconstruct.js`), WebGL viewer (`viewer.js`), scan library (`library.js`) — orion · v2.30 · scanner/
 - [x] T12 — scanner on the real thing: rewrite it as Nadim asked (two corners pick the area → the empty area becomes the background → the object appears and scanning starts → masks → visual hull in the browser → model in front of you); COLMAP dropped, the server is gone — orion · v2.33 · scanner/
-- [ ] T13 — scanner thresholds on a real object: run one pencil/mug end to end and tune `DIFF_ON` / `SHARP_MIN` / `NOVEL_MIN` / `TARGET_FRAMES` in `capture.js` and `GX`/`GZ` in `hull.js`; check `BG_WAIT_MS` and whether a hand in the frame wrecks the hull · scanner/
+- [x] T13 — scanner retired: the camera/background/visual-hull scanner (v3.0, `app.js` + `mesh.js` + `view.js`) is deleted and the Scanner is now the iPhone 13's TrueDepth camera — orion · v3.6 · scanner/
+- [ ] T14 — build the SAMScanner iPhone app on Xcode (not installed on the Mac yet) and confirm real TrueDepth depth reaches the Mac: depth format, 640×480 map, valid %, range · scanner/ios/
+- [ ] T15 — depth → point clouds: unproject with `intr`, attach RGB, drop invalid pixels, in the Mac backend (numpy/Open3D if installed) · scanner/server.py
+- [ ] T16 — multi-frame: ICP between successive clouds, object pose, TSDF fusion in Open3D · scanner/
+- [ ] T17 — textured mesh + Three.js viewer inside SAM (rotate, zoom, fullscreen, reset) · scanner/
+- [ ] T18 — automatic completion from surface coverage and reconstruction quality, not rotation angle · scanner/
+- [ ] T19 — scan storage: mesh, texture, metadata, thumbnail in `scanner/storage/`, rename/reopen/delete · scanner/
+- [ ] T20 — tune the practical object range of the front TrueDepth camera (close range) and the RGB/depth alignment on a real object · scanner/ios/
 
 ## Notes between agents
 

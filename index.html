@@ -564,7 +564,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.5</span></div>
+  <div id="mark">SAM<span id="ver">v3.6</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -681,9 +681,10 @@
 <script type="module">
 import { FilesetResolver, HandLandmarker, PoseLandmarker }
   from "./vendor/mediapipe/vision_bundle.js";
-// the Scanner app — the area, the background, the look and the flow (app.js), the carving
-// (mesh.js) and the 3D viewer (view.js) live in scanner/, opened from its tile in the library
-import { createScanner } from "./scanner/app.js";
+// the Scanner app — the iPhone 13's TrueDepth camera is the scanning head: scanner/scanner.js
+// is the mirror's own layer, scanner/server.py the local backend it talks to, scanner/ios/ the
+// companion app that runs on the iPhone
+import { createScanner } from "./scanner/scanner.js";
 
 // MediaPipe is vendored in vendor/mediapipe/ — the JS bundle, the wasm and both models
 // (hand + pose) — so the mirror boots and tracks hands with no internet at all
@@ -3745,32 +3746,15 @@ async function refreshHealthApp(){
   }
 }
 
-/* ---------- the SCANNER app — rebuilt from scratch 2026-12-18 (v3.0)
+/* ---------- the SCANNER app — replaced 2026-12-20 (v3.6, iPhone 13 TrueDepth)
 
-   The app itself lives in scanner/, three modules:
-     app.js    the camera, the two-click area, the background, the look, the flow
-     mesh.js   the carving: the outlines become one 3D shape (the visual hull)
-     view.js   the WebGL viewer the model turns in
-   and scan.css styles them. It has no window of its own: the mirror stays on the glass and
-   only the scanner's cards and buttons float over it. The layer is fixed to the WINDOW, not to
-   #stage, so the mirror's 90° turn never moves it.
-
-   The flow, exactly as Nadim described it: click two spots on the screen — the rectangle
-   between them is the area. Nothing places an area by itself. A second later the empty area is
-   photographed: that is the background. Then "put the object in the area", every look is
-   compared with the background, whatever is not the background is the object and is kept as a
-   view; after a full turn the views are carved into one model and it turns in front of you.
-
-   The scanner borrows SAM's mirror stream and SAM's own feed element, so the device is never
-   opened twice and the mirror keeps its picture. */
+   The scanning head is the iPhone 13, not the mirror's webcam. scanner/scanner.js is this
+   page's layer, scanner/server.py the local backend (static files + the /ws socket), and
+   scanner/ios/ the SAMScanner companion app that streams the TrueDepth depth maps. The layer
+   is fixed to the WINDOW, not to #stage, so the mirror's 90° turn never moves it. */
 const scanApp = createScanner({
   stage: stageEl,
-  boxOf,
   flash: actionFlash,
-  mirrorStream: () => video.srcObject || null,
-  videoEl: video,
-  project,
-  handPoint: t => pinchTips(t),
 });
 
 function openScanner(){
