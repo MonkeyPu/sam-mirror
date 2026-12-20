@@ -564,7 +564,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.10</span></div>
+  <div id="mark">SAM<span id="ver">v3.11</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -3751,8 +3751,9 @@ async function refreshHealthApp(){
    The iPhone 13 TrueDepth capture (scanner/ios/ + scanner/server.py) is paused until Xcode is
    installed (T14–T20), so the SCANNER tile now opens a real model instead: scanner/scanner.js
    loads scanner/model/iphone14.glb with the vendored three.js. GRAPHICS ON shows every texture
-   and colour, GRAPHICS OFF the shape as a blue mesh; a closed pinch spins it about its centre,
-   a second pinch sizes it, a fist moves it, and it floats on the mirror (no black backdrop).
+   and colour, GRAPHICS OFF the shape as a blue mesh; a closed pinch ON the model spins it about
+   its centre, a second pinch ON it sizes it, a fist ON it moves it (v5.4: a pinch or fist in the
+   empty window does nothing), and it floats on the mirror (no black backdrop).
    The layer is fixed to the WINDOW, not to #stage, so the mirror's 90° turn never moves it. */
 function toWindowPt(p){
   if (!S.rot) return { x: p.x, y: p.y };

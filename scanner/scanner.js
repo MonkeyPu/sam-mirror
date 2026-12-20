@@ -17,7 +17,9 @@
    The model is moved with the hands: a closed PINCH spins it (horizontal travel = turn around
    the vertical axis, vertical travel = tilt), a whole FIST drags it around the screen, and a
    SECOND closed pinch makes a two-hand size — bring the hands apart to grow it, together to
-   shrink it, exactly like a HUD element (the size is damped and eased). The hands arrive from
+   shrink it, exactly like a HUD element (the size is damped and eased). Since v5.4 the hand has
+   to land ON the model: the pinch/fist point is cast onto the model's own surfaces, so a pinch
+   or fist in the empty window does nothing at all. The hands arrive from
    index.html as window-space points (opts.hands), because this layer is fixed to the WINDOW
    and never turns with the mirror's #stage.
 
@@ -32,13 +34,17 @@
    speed becomes a glide that friction eases out (SPIN_FRICT / THROW_FRICT, capped at SPIN_V_MAX
    and THROW_V_MAX), so letting go mid-turn or throwing it carries on. A pinch or fist that lands
    takes over from where the model is drawn.
+   v5.4 (2026-12-21): the hands only react on the model itself — onModel() raycasts the pinch
+   point (and the fist's palm) onto the mesh, so a pinch or fist anywhere else in the window is
+   ignored; the top status bar is gone (the buttons sit at the top of the window now, the hint at
+   the bottom) and the status line only appears on a real failure.
 */
 
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { RoomEnvironment } from '../vendor/three/environments/RoomEnvironment.js';
 
-export const SCANNER_VERSION = '5.3';
+export const SCANNER_VERSION = '5.4';
 
 // resolved from this module, not from the page: works wherever index.html is served from
 const MODEL_URL   = new URL('./model/iphone14.glb', import.meta.url).href;
@@ -106,19 +112,20 @@ export function createScanner(opts = {}) {
 
   const glCanvas = el('canvas', 'sc-gl');
 
-  const bar = el('div', 'sc-bar');
-  const pill = el('span', 'sc-pill', 'scanner · placeholder model');
-  const hint = el('span', 'sc-hint', 'pinch to spin · two hands to resize · fist to move');
-  bar.append(pill, hint);
-
+  // v5.4: the top bar is gone — no "scanner · placeholder model" line. The buttons sit where it
+  // was (top centre of the window), the hint sits where the buttons were (bottom), and the
+  // status line is kept only for a real failure (no WebGL, the model did not load)
   const ctl = el('div', 'sc-ctl');
   const btnGfx = el('button', 'sc-btn sc-go', 'GRAPHICS · ON');
   const btnClose = el('button', 'sc-round', '✕');
   ctl.append(btnGfx, btnClose);
 
+  const hint = el('div', 'sc-hint', 'pinch the model to spin · two hands to resize · fist to move');
+  const pill = el('div', 'sc-note');
+
   const ver = el('div', 'sc-ver', 'v' + SCANNER_VERSION);
 
-  root.append(glCanvas, bar, ctl, ver);
+  root.append(glCanvas, ctl, hint, pill, ver);
   document.body.append(root);
 
   /* ---------- three.js: built once, the first time the app opens */
@@ -279,9 +286,10 @@ export function createScanner(opts = {}) {
 
   function note(msg, bad) {
     st.note = msg; st.noteBad = !!bad;
-    if (!msg){ pill.textContent = 'scanner · placeholder model'; pill.classList.remove('bad'); return; }
+    // v5.4: nothing is written on the glass unless something is actually wrong
+    if (!bad) { pill.textContent = ''; pill.classList.remove('on'); return; }
     pill.textContent = 'scanner · ' + msg;
-    pill.classList.toggle('bad', !!bad);
+    pill.classList.add('on');
   }
 
   /* ---------- the render loop, while the app is open */
@@ -320,6 +328,19 @@ export function createScanner(opts = {}) {
             p.y >= r.top - pad && p.y <= r.bottom + pad) return true;
       }
     }
+    return false;
+  }
+
+  // v5.4: the hands only move the model when they actually land ON it. The point is cast through
+  // the camera onto the model's own surfaces (a Raycaster over the ~63k triangle mesh, run only
+  // when a hand first closes), so a pinch or fist in the empty window does nothing at all
+  const ray = new THREE.Raycaster();
+  const ndcPt = new THREE.Vector2();
+  function onModel(p) {
+    if (!gl.ready || !gl.camera || !gl.parts.length) return false;
+    ndcPt.set((p.x / window.innerWidth) * 2 - 1, -(p.y / window.innerHeight) * 2 + 1);
+    ray.setFromCamera(ndcPt, gl.camera);
+    for (const part of gl.parts) if (ray.intersectObject(part.mesh, false).length) return true;
     return false;
   }
 
@@ -378,12 +399,17 @@ export function createScanner(opts = {}) {
         held.spin.delete(h.idx);
         const m = held.move.get(h.idx);
         if (!m) {
-          held.move.set(h.idx, { x: h.palm.x, y: h.palm.y, tx: want.tx, ty: want.ty });
-          want.yaw = view.yaw; want.pitch = view.pitch;   // the fist takes it from where it is
-          glide.yaw = glide.pitch = 0;
-          held.spinV.yaw = held.spinV.pitch = 0;
-          held.moveV.tx = held.moveV.ty = 0;
-        } else {
+          // v5.4: the fist has to land on the model — closed in the empty window it drags nothing
+          if (onModel(h.palm)) {
+            held.move.set(h.idx, { x: h.palm.x, y: h.palm.y, tx: want.tx, ty: want.ty });
+            want.yaw = view.yaw; want.pitch = view.pitch;   // the fist takes it from where it is
+            glide.yaw = glide.pitch = 0;
+            held.spinV.yaw = held.spinV.pitch = 0;
+            held.moveV.tx = held.moveV.ty = 0;
+          } else {
+            held.move.set(h.idx, { off: true });
+          }
+        } else if (!m.off) {
           want.tx = m.tx + (h.palm.x - m.x);
           want.ty = m.ty + (h.palm.y - m.y);
           clampView(want);
@@ -397,9 +423,11 @@ export function createScanner(opts = {}) {
       const g = held.spin.get(h.idx);
       if (!g) {
         // a second closed pinch while the first holds the model sizes it; a pinch that lands on
-        // a button presses it and does neither
+        // a button presses it; a pinch anywhere else in the window does nothing (v5.4) — only a
+        // pinch that lands ON the model grabs it
         const onBtn = overButton(h.tips);
-        if (!onBtn) {
+        const grab  = !onBtn && onModel(h.tips);
+        if (grab) {
           for (const [j, o] of held.spin) {
             if (j === h.idx || o.btn) continue;
             const first = hands.find(t => t.idx === j);
@@ -418,11 +446,12 @@ export function createScanner(opts = {}) {
           }
         }
         if (held.size) continue;
-        held.spin.set(h.idx, { btn: onBtn, x: h.tips.x, y: h.tips.y,
+        held.spin.set(h.idx, { btn: !grab, x: h.tips.x, y: h.tips.y,
                                yaw: view.yaw, pitch: view.pitch });
+        if (!grab) continue;   // off the model: ignored for as long as that pinch is held
         // the hand takes over from where the model is drawn — no glide left behind it and no
         // catch-up, so the turn starts from the yaw on screen
-        if (!onBtn) { want.yaw = view.yaw; want.pitch = view.pitch; }
+        want.yaw = view.yaw; want.pitch = view.pitch;
         glide.yaw = glide.pitch = glide.tx = glide.ty = 0;
         held.spinV.yaw = held.spinV.pitch = 0;
         continue;

@@ -1,4 +1,4 @@
-/* SAM — Scanner v5.0 — the styles for scanner/scanner.js (the placeholder 3D model viewer)
+/* SAM — Scanner v5.4 — the styles for scanner/scanner.js (the placeholder 3D model viewer)
    Everything is fixed to the WINDOW, never to the mirror's #stage: the stage turns 90° in
    portrait and this layer must not turn with it. SAM's own ink cyan (--ink #69F2FF) and the
    same frosted cards as the rest of the mirror. */
@@ -20,31 +20,29 @@
   pointer-events:none;
 }
 
-/* ---------- the top bar ---------- */
-#scan5 .sc-bar{
-  position:fixed; left:50%; top:calc(env(safe-area-inset-top) + 16px);
-  transform:translateX(-50%); z-index:66;
-  padding:12px 22px 11px; border-radius:24px;
-  background:rgba(12,16,20,.64); border:.5px solid rgba(255,255,255,.15);
-  -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
-  box-shadow:0 22px 64px rgba(0,0,0,.55), inset 0 .5px 0 rgba(255,255,255,.08);
-  display:flex; flex-direction:column; align-items:center; gap:6px;
-}
-#scan5 .sc-pill{
-  font-size:11px; letter-spacing:.24em; text-transform:uppercase; color:var(--ink);
-  text-align:center;
-}
-#scan5 .sc-pill.bad{ color:#ff8a8a; letter-spacing:.12em; text-transform:none; font-size:12.5px; }
-#scan5 .sc-hint{
-  font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:rgba(255,255,255,.56);
-}
-
-/* ---------- the buttons ---------- */
+/* ---------- the buttons — v5.4: at the top of the window, where the status bar used to be ---------- */
 #scan5 .sc-ctl{
-  position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 22px);
+  position:fixed; left:50%; top:calc(env(safe-area-inset-top) + 16px);
   transform:translateX(-50%); z-index:66;
   display:flex; gap:10px; align-items:center; pointer-events:none;
 }
+/* ---------- the hint, where the buttons used to be ---------- */
+#scan5 .sc-hint{
+  position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 24px);
+  transform:translateX(-50%); z-index:66; width:max-content; max-width:92vw; text-align:center;
+  font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:rgba(255,255,255,.56);
+  text-shadow:0 1px 10px rgba(0,0,0,.75);
+}
+/* ---------- a real failure only — v5.4 puts no status text on the glass otherwise ---------- */
+#scan5 .sc-note{
+  position:fixed; left:50%; top:calc(env(safe-area-inset-top) + 78px);
+  transform:translateX(-50%); z-index:66; display:none; max-width:88vw; text-align:center;
+  padding:10px 18px; border-radius:20px;
+  background:rgba(20,8,8,.72); border:.5px solid rgba(255,138,138,.5);
+  -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
+  font-size:12.5px; letter-spacing:.12em; color:#ff8a8a;
+}
+#scan5 .sc-note.on{ display:block; }
 #scan5 .sc-btn, #scan5 .sc-round{
   pointer-events:none; font:inherit; color:#fff;   /* v5.2: pinch targets, never click targets */
   background:rgba(14,18,22,.72); border:.5px solid rgba(255,255,255,.18);
