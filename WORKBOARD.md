@@ -4,7 +4,7 @@ The claim board for agents working on SAM. Rules in `AGENTS.md`.
 
 `[ ]` open · `[>]` claimed (agent · date time · files) · `[x]` done (version)
 
-**Current version:** v3.6 · **Next version:** v3.7
+**Current version:** v3.9 · **Next version:** v3.10
 
 **Where it stands (2026-12-17):** the iPad prototype is `index.html` alone — camera as the
 mirror, hand tracking, the app library. Health arrives through `health/` (Apple Health →
@@ -29,7 +29,7 @@ installing Xcode is a ~30 GB download. Nothing else in SAM is blocked; T1–T9 s
 - [x] T11 — SCANNER app, stages 2–6: detection (`detect.js`), automatic capture (`capture.js`), COLMAP reconstruction behind `scanner/server.py` (`reconstruct.js`), WebGL viewer (`viewer.js`), scan library (`library.js`) — orion · v2.30 · scanner/
 - [x] T12 — scanner on the real thing: rewrite it as Nadim asked (two corners pick the area → the empty area becomes the background → the object appears and scanning starts → masks → visual hull in the browser → model in front of you); COLMAP dropped, the server is gone — orion · v2.33 · scanner/
 - [x] T13 — scanner retired: the camera/background/visual-hull scanner (v3.0, `app.js` + `mesh.js` + `view.js`) is deleted and the Scanner is now the iPhone 13's TrueDepth camera — orion · v3.6 · scanner/
-- [>] T21 — scanner: the GRAPHICS OFF mesh is see-through, and SAM takes no cursor input at all (buttons are pinch targets only, the wheel handler is gone) — orion · 2026-12-21 · scanner/scanner.js, scanner/scan.css, index.html
+- [x] T21 — scanner: the GRAPHICS OFF mesh is see-through, and SAM takes no cursor input at all (buttons are pinch targets only, the wheel handler is gone) — orion · v3.9 · scanner/scanner.js, scanner/scan.css, index.html
 - [ ] T14 — **paused 2026-12-20 on wifi** — build the SAMScanner iPhone app on Xcode (not installed on the Mac yet) and confirm real TrueDepth depth reaches the Mac: depth format, 640×480 map, valid %, range · scanner/ios/
 - [ ] T15 — depth → point clouds: unproject with `intr`, attach RGB, drop invalid pixels, in the Mac backend (numpy/Open3D if installed) · scanner/server.py
 - [ ] T16 — multi-frame: ICP between successive clouds, object pose, TSDF fusion in Open3D · scanner/
@@ -60,3 +60,4 @@ Append here, newest at the bottom. Never delete the other agent's note.
 - 2026-12-19 (orion) — v3.4: the hand skeleton draws over every card and menu. `#hud` z-index 2 → 5 with `pointer-events:none`, so it sits above the library / schedule / Fitter / wardrobe / HEALTH cards (3) and SETTINGS (4), under `#boot` (9) — the hands, dist line, ripples and grab ring stay visible when a card covers them, and the card still takes every click. The scanner's layer (`#scan3`, z 60–68) is outside `#stage`, so the skeleton stays under it. `#ver` v3.4. Committed locally, not pushed.
 - 2026-12-20 (orion) — v3.7. (1) A pinch that pressed an element could never drag it: `hud.spent` skipped the whole hand loop, so only the schedule button and the settings rows were pinch-grabbable — the clock, the SAM mark, the gear and Fitter's column now grab and drag like the rest. (2) The skeleton is no longer drawn in front of the Fitter buttons (`cardRects()` drops `#fitter`). (3) The Scanner app is a placeholder 3D model viewer: `scanner/model/iphone14.glb` (copied out of `~/Downloads/apple-iphone-14-plus-yellow-2022.zip`) drawn by three.js vendored in `vendor/three/` — GRAPHICS ON every texture and colour, GRAPHICS OFF a blue wireframe mesh, pinch spins, fist moves, ✕ closes. `#ver` v3.7.
 - 2026-12-20 (orion) — v3.6 is on `main` and pushed. T14–T20 (the iPhone TrueDepth scanner) are **paused** at Nadim's request until he has better wifi: Xcode is not installed on this Mac, so `scanner/ios/SAMScanner` has never been built or run on the phone — stages 1–3 were only checked offline with a fake iPhone client. Resume from T14 in order; the state and a paste-ready resume prompt live in the Chest note `SAM Scanner Paused`.
+- 2026-12-21 (orion) — v3.9: the Scanner mesh (GRAPHICS OFF) is see-through — glass shell at 0.10, wireframe both sides at 0.80, no depth write — and SAM now has **no cursor input**: the Scanner buttons are pinch targets only (click and pointerdown listeners removed, `pointer-events:none`, no `cursor:pointer`), and the v2.26 trackpad wheel scroll on the settings list is gone. Do not add click / pointer / wheel handlers back: the mirror is hands only. `scrollListBy` / `scrollAnim` in `index.html` are now unused.

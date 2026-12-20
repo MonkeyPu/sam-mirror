@@ -564,7 +564,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.8</span></div>
+  <div id="mark">SAM<span id="ver">v3.9</span></div>
   <div id="trkdot"></div>
   <div id="gear" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -916,13 +916,8 @@ function refreshRows(){
 // a scroll moves the rows under the fingers, so their pinch boxes are read again
 listEl.addEventListener('scroll', () => { if (panel.open) measurePanel(); }, { passive: true });
 
-// v2.26: the two-finger flick scrolls the list — up moves it down, down moves it up — wherever
-// the pointer is, since the mirror has no cursor of its own
-addEventListener('wheel', e => {
-  if (!panel.open) return;
-  scrollListBy(e.deltaY);
-  e.preventDefault();
-}, { passive: false });
+// v3.9: no cursor input at all — SAM has no wheel, click or pointer handler anywhere. The list
+// is dragged by a pinch (v3.3); the trackpad scroll added in v2.26 is gone.
 
 function togglePanel(){
   panel.open = !panel.open;

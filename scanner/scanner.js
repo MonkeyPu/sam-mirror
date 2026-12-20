@@ -7,8 +7,12 @@
 
    · GRAPHICS ON  — the model as it was authored: every texture, colour, metalness and normal map,
                     lit by a studio environment (RoomEnvironment through PMREMGenerator).
-   · GRAPHICS OFF — the shape alone: a solid blue shell under a cyan blue wireframe, so the mesh
-                    reads as a mesh and nothing of the textures is drawn.
+   · GRAPHICS OFF — the shape alone, and see-through: a nearly clear blue glass shell under a cyan
+                    blue wireframe that draws its own far side too, so the mirror shows through the
+                    mesh and nothing of the textures is drawn.
+
+   No cursor input, ever: the two buttons are pinch targets and nothing else — there is not a
+   click, pointer or wheel handler in this file or in index.html's mirror.
 
    The model is moved with the hands: a closed PINCH spins it (horizontal travel = turn around
    the vertical axis, vertical travel = tilt), a whole FIST drags it around the screen, and a
@@ -19,13 +23,16 @@
 
    v5.1 (2026-12-20): no black backdrop (it floats on the mirror), the pivot is the model's own
    centre, and the two-hand pinch sizes it.
+   v5.2 (2026-12-21): the GRAPHICS OFF shell is see-through (SHELL_OPACITY 0.10, no depth write,
+   both sides) and the wireframe draws both sides at 0.80; the click and pointerdown listeners are
+   gone — the buttons are pinch targets only.
 */
 
 import * as THREE from '../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { RoomEnvironment } from '../vendor/three/environments/RoomEnvironment.js';
 
-export const SCANNER_VERSION = '5.1';
+export const SCANNER_VERSION = '5.2';
 
 // resolved from this module, not from the page: works wherever index.html is served from
 const MODEL_URL   = new URL('./model/iphone14.glb', import.meta.url).href;
@@ -42,8 +49,10 @@ const SCALE_GRACE  = 160;     // ms
 const SCALE_MIN    = 0.3;
 const SCALE_MAX    = 4.0;
 
-const BLUE_SHELL = 0x14317A;  // the solid under the wireframe, GRAPHICS OFF
+const BLUE_SHELL = 0x14317A;  // the glass under the wireframe, GRAPHICS OFF
 const BLUE_WIRE  = 0x69F2FF;  // SAM's own ink — the mesh lines
+const SHELL_OPACITY = 0.10;   // v5.2: the mesh is see-through — the shell is only a hint of glass
+const WIRE_OPACITY  = 0.80;   // the lines carry the shape, far side included
 
 /* ------------------------------------------------------------------ small helpers */
 const el = (tag, cls, text) => {
@@ -133,12 +142,17 @@ export function createScanner(opts = {}) {
     gl.root.add(gl.spin);
     gl.scene.add(gl.root);
 
+    // v5.2: GRAPHICS OFF is a see-through mesh. The shell is a hint of glass (no depth write, so
+    // the wires behind it still draw) and the wireframe draws both sides, far side included, so
+    // the mirror shows through the model instead of a solid blue block hiding it.
     gl.blueMat = new THREE.MeshBasicMaterial({
-      color: BLUE_SHELL, side: THREE.FrontSide,
+      color: BLUE_SHELL, side: THREE.DoubleSide, transparent: true, opacity: SHELL_OPACITY,
+      depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     });
     gl.wireMat = new THREE.MeshBasicMaterial({
-      color: BLUE_WIRE, wireframe: true, transparent: true, opacity: 0.55, depthWrite: false,
+      color: BLUE_WIRE, wireframe: true, side: THREE.DoubleSide,
+      transparent: true, opacity: WIRE_OPACITY, depthWrite: false,
     });
 
     gl.ready = true;
@@ -239,9 +253,8 @@ export function createScanner(opts = {}) {
     st.gfx = !st.gfx;
     applyGraphics();
   }
-  btnGfx.addEventListener('click', (e) => { e.stopPropagation(); toggleGraphics(); });
-  btnClose.addEventListener('click', (e) => { e.stopPropagation(); close(); });
-  root.addEventListener('pointerdown', (e) => e.stopPropagation());
+  // v5.2: no cursor input at all. The buttons are pinch targets (see targets() below) and carry
+  // no click / pointer listeners — SAM is driven by hands and by nothing else.
 
   function note(msg, bad) {
     st.note = msg; st.noteBad = !!bad;
