@@ -11,6 +11,9 @@ mirror, hand tracking, the app library. Health arrives through `health/` (Apple 
 iPhone bridge app → Mac API on :8787 → the HEALTH app in the library). The iPhone app is
 written but not built — blocked on Xcode.
 
+**Paused 2026-12-20 (Nadim):** the scanner subproject T14–T20 is parked until he has better wifi —
+installing Xcode is a ~30 GB download. Nothing else in SAM is blocked; T1–T9 stay open.
+
 ## Tasks
 
 - [ ] T1 — build the AFitBridge iPhone app and get Apple Health syncing to the Mac · health/ios/AFitBridge, health/README.md
@@ -26,7 +29,7 @@ written but not built — blocked on Xcode.
 - [x] T11 — SCANNER app, stages 2–6: detection (`detect.js`), automatic capture (`capture.js`), COLMAP reconstruction behind `scanner/server.py` (`reconstruct.js`), WebGL viewer (`viewer.js`), scan library (`library.js`) — orion · v2.30 · scanner/
 - [x] T12 — scanner on the real thing: rewrite it as Nadim asked (two corners pick the area → the empty area becomes the background → the object appears and scanning starts → masks → visual hull in the browser → model in front of you); COLMAP dropped, the server is gone — orion · v2.33 · scanner/
 - [x] T13 — scanner retired: the camera/background/visual-hull scanner (v3.0, `app.js` + `mesh.js` + `view.js`) is deleted and the Scanner is now the iPhone 13's TrueDepth camera — orion · v3.6 · scanner/
-- [ ] T14 — build the SAMScanner iPhone app on Xcode (not installed on the Mac yet) and confirm real TrueDepth depth reaches the Mac: depth format, 640×480 map, valid %, range · scanner/ios/
+- [ ] T14 — **paused 2026-12-20 on wifi** — build the SAMScanner iPhone app on Xcode (not installed on the Mac yet) and confirm real TrueDepth depth reaches the Mac: depth format, 640×480 map, valid %, range · scanner/ios/
 - [ ] T15 — depth → point clouds: unproject with `intr`, attach RGB, drop invalid pixels, in the Mac backend (numpy/Open3D if installed) · scanner/server.py
 - [ ] T16 — multi-frame: ICP between successive clouds, object pose, TSDF fusion in Open3D · scanner/
 - [ ] T17 — textured mesh + Three.js viewer inside SAM (rotate, zoom, fullscreen, reset) · scanner/
@@ -54,3 +57,4 @@ Append here, newest at the bottom. Never delete the other agent's note.
 - 2026-12-18 (orion) — v3.3 (on top of the v3.0–v3.2 scanner work, which is in git): the settings list is dragged by a pinch — `trackScroll` holds the list from a closed pinch on the card (`panelAt`, `scrollG.idx/y0/top0`) and sets `scrollTop = top0 - (p.y - y0)` past `DRAG_SLOP`; `fingerReach` and all the flick constants are gone. Rows are `pressOnRelease` and a hold that scrolled (`h.scrolled`) fires nothing. `measurePanel` clips each row's box to `#plist`, so a row scrolled out of the card is no longer a pinch target. The R/L letter in `drawHand` shows only with `state.stats`; `STATS`, `DIST` and `LIB DBG` are three rows again. `#ver` v3.3. Local only, not pushed.
 - 2026-12-19 (orion) — v3.5: with SKELETON off the hands still show on a card. `cardRects()` returns the stage box of every open card (`#lib`, `#sched`, `#panel`, `#fitter`, `#ward`, `#happ`), and `draw()` draws the hands clipped to those rects when `state.skeleton` is false — skeleton only over the menu, nowhere else. `#ver` v3.5.
 - 2026-12-19 (orion) — v3.4: the hand skeleton draws over every card and menu. `#hud` z-index 2 → 5 with `pointer-events:none`, so it sits above the library / schedule / Fitter / wardrobe / HEALTH cards (3) and SETTINGS (4), under `#boot` (9) — the hands, dist line, ripples and grab ring stay visible when a card covers them, and the card still takes every click. The scanner's layer (`#scan3`, z 60–68) is outside `#stage`, so the skeleton stays under it. `#ver` v3.4. Committed locally, not pushed.
+- 2026-12-20 (orion) — v3.6 is on `main` and pushed. T14–T20 (the iPhone TrueDepth scanner) are **paused** at Nadim's request until he has better wifi: Xcode is not installed on this Mac, so `scanner/ios/SAMScanner` has never been built or run on the phone — stages 1–3 were only checked offline with a fake iPhone client. Resume from T14 in order; the state and a paste-ready resume prompt live in the Chest note `SAM Scanner Paused`.
