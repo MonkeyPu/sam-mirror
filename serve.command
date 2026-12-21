@@ -10,5 +10,10 @@
 # localhost tab that is waiting on an unanswered prompt just sits at "starting camera…".
 # Keep this Terminal window open while you use the mirror; close it to stop it.
 cd "$(dirname "$0")" || exit 1
+# v3.16: SAM's voice — Kokoro TTS on 127.0.0.1:8011, loopback only. Started beside the mirror so
+# every line he types is spoken; if voice/.venv is missing he just types (see voice/README.md).
+if [ -x voice/.venv/bin/python ]; then
+  voice/.venv/bin/python voice/tts_server.py --warm &
+fi
 open "http://127.0.0.1:8000/index.html"
 exec python3 scanner/server.py --port 8000

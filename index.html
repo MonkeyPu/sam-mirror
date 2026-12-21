@@ -131,6 +131,13 @@
   #sam.say .orb{animation-duration:1.4s}
   #sam.say .aperture{animation-duration:1.6s}
   #sam.say .core{animation-duration:.9s}
+  /* v3.16: while the voice is playing, the pulse comes from the audio itself — voiceTick() writes
+     the line's level into --vamp every frame, so the ring and the core breathe with the syllables.
+     The class comes off when the audio ends and the idle keyframes above take over again. */
+  #sam.voice .orb{animation:none;transform:scale(calc(1 + var(--vamp,0) * .07))}
+  #sam.voice .core{animation:none;opacity:calc(.8 + var(--vamp,0) * .2);
+    transform:scale(calc(.9 + var(--vamp,0) * .34))}
+  #sam.voice .aperture{animation-duration:3.4s;opacity:calc(.78 + var(--vamp,0) * .22)}
   #samtext{position:absolute;left:calc(100% + 18px);top:50%;transform:translateY(-50%);
     display:flex;align-items:center;gap:6px;white-space:nowrap;
     font-size:clamp(18px,calc(var(--sw) * .024),26px);font-weight:300;letter-spacing:.03em;
@@ -514,6 +521,9 @@
   #panel .prow.on .prd{color:var(--blue)}
   #panel .pgo{flex:none;display:grid;place-items:center;color:var(--label3)}
   #panel .pgo svg{width:1.15em;height:1.15em;display:block}
+  /* v3.16: a row that shows a value instead of a switch — VOLUME and SPEED */
+  #panel .pval{flex:none;font-size:.88em;font-weight:500;letter-spacing:.04em;
+    color:var(--ink);font-variant-numeric:tabular-nums}
 
   #stats{font-size:11px;font-weight:500;letter-spacing:-.01em;text-transform:none;color:var(--label2);
     text-shadow:0 1px 3px rgba(0,0,0,.5)}
@@ -622,7 +632,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.15</span></div>
+  <div id="mark">SAM<span id="ver">v3.16</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -901,6 +911,29 @@ const ROWS = [
   { sec:'Friction', name:'FRIC LO', label:'Low', fric:true, get: () => state.fric === 'LOW', run(){ setFriction('LOW'); } },
   { sec:'Friction', name:'FRIC MED', label:'Medium', fric:true, get: () => state.fric === 'MEDIUM', run(){ setFriction('MEDIUM'); } },
   { sec:'Friction', name:'FRIC HI', label:'High', fric:true, get: () => state.fric === 'HIGH', run(){ setFriction('HIGH'); } },
+  // v3.16: the voice — Kokoro TTS on this Mac (voice/tts_server.py, loopback only). MUTE is a
+  // switch, VOLUME and SPEED step through fixed values on every press, STOP cuts him off.
+  { sec:'Voice', name:'MUTE', label:'Mute voice', get: () => voice.muted, run(){
+      voice.muted = !voice.muted;
+      if (voice.muted) voiceStop(); else voiceApplyGain();
+      actionFlash(voice.muted ? 'VOICE MUTED' : 'VOICE ON');
+    } },
+  { sec:'Voice', name:'VOLUME', label:'Volume', val: () => VOICE_VOLS[voice.v] + '%',
+    get: () => false, run(){
+      voice.v = (voice.v + 1) % VOICE_VOLS.length;
+      voice.vol = VOICE_VOLS[voice.v] / 100;
+      voiceApplyGain();
+      actionFlash('VOLUME ' + VOICE_VOLS[voice.v] + '%');
+    } },
+  { sec:'Voice', name:'SPEED', label:'Speech speed', val: () => VOICE_SPEEDS[voice.sp].toFixed(2) + '×',
+    get: () => false, run(){
+      voice.sp = (voice.sp + 1) % VOICE_SPEEDS.length;
+      voice.speed = VOICE_SPEEDS[voice.sp];
+      actionFlash('SPEED ' + voice.speed.toFixed(2) + '×');
+    } },
+  { sec:'Voice', name:'STOP', label:'Stop speaking', go:true, get: () => false, run(){
+      voiceStop(); actionFlash('VOICE STOPPED');
+    } },
   { sec:'', name:'RESET', label:'Reset layout', icon: RESET_ICON, go:true, get: () => false, run(){ resetHud(); } },
 ];
 
@@ -974,6 +1007,7 @@ for (const r of ROWS){
   const c = document.createElement('span');
   if (r.fric){ c.className = 'prd'; c.innerHTML = TICK; }        // one choice: a tick, not a switch
   else if (r.go){ c.className = 'pgo'; c.innerHTML = CHEV; }     // does something: no on or off
+  else if (r.val){ c.className = 'pval'; }                        // v3.16: shows a value, not a switch
   else { c.className = 'psw'; c.innerHTML = '<i></i>'; }
   el.appendChild(c);
   grpEl.appendChild(el);
@@ -985,7 +1019,10 @@ for (const r of ROWS){
 }
 
 function refreshRows(){
-  for (const r of ROWS) r.el.classList.toggle('on', !!r.get());
+  for (const r of ROWS){
+    r.el.classList.toggle('on', r.val ? false : !!r.get());
+    if (r.val) r.el.querySelector('.pval').textContent = r.val();   // v3.16: VOLUME / SPEED
+  }
 }
 
 // a scroll moves the rows under the fingers, so their pinch boxes are read again
@@ -2842,9 +2879,10 @@ function matchTracks(seen, tracks){
 }
 
 /* ---------- L flick: the hands off / on toggle ---------- */
-/* Read from the CAMERA, not the mic. Both hands make an L — index and thumb out, the other
-   three folded — and then flick outwards: the two indexes swing round to point away from
-   each other (hand A's index away from hand B, hand B's index away from hand A).
+/* Read from the CAMERA, not the mic. Both hands are held ready — an open hand, a flat palm or a
+   relaxed L, anything with the index out and the fingers not pinched — and then the ARMS swing
+   outwards: the hands draw apart, which needs no wrist bend at all. The wrist flick still works
+   as a second way in: the two indexes swing round to point away from each other.
    The L held for L_HOLD_MS arms it — the arm then stays live for as long as the L keeps
    being held with the indexes in — and then either flick lands the toggle: the indexes swing
    round to point away from each other, OR the forearms swing out so the hands draw FLICK_GROW
@@ -2856,18 +2894,16 @@ function matchTracks(seen, tracks){
 /* the ratios below are palm lengths (wrist → middle knuckle), measured from experience with
    MediaPipe's 2D landmarks: an extended index reads ~0.6–0.75, a folded one ~0.2–0.3; a splayed
    thumb tip sits ~0.45–0.6 off the index knuckle, a tucked one ~0.25 */
-const L_INDEX_OUT = 0.50;    // index tip this far from its knuckle (palm lengths) = index out
-const L_THUMB_OUT = 0.40;    // thumb tip this far from the index knuckle = thumb out
-const L_SPREAD    = 0.35;    // thumb tip ↔ index tip this far apart = not a pinch
-const L_FOLD      = 0.60;    // a finger shorter than this tip-to-knuckle = folded
-const L_HOLD_MS   = 100;     // both hands hold the L this long = the flick is armed
-const FLICK_WIN   = 900;     // ms after the arm was last refreshed for the flick to land
-const FLICK_OUT   = 0.15;    // how squarely an index must point away from the other hand (soft: a wrist tilt is enough)
-const FLICK_MS    = 90;      // both indexes outwards (or the hands swung out) this long = the toggle
-const FLICK_NEAR  = 1.1;     // the hands must be at least this far apart (palm lengths)
-const FLICK_GROW  = 0.5;     // … or draw this much further apart inside FLICK_GROW_MS: a forearm swing, no wrist
-const FLICK_GROW_MS = 450;   // the window the hands' separation is watched over
-const FLICK_LOCK_MS = 900;   // after a toggle, the gesture is ignored this long
+const L_INDEX_OUT = 0.42;    // index tip this far from its knuckle (palm lengths) = index out
+const L_SPREAD    = 0.25;    // thumb tip ↔ index tip closer than this apart = a pinch, not a flick
+const L_HOLD_MS   = 70;      // both hands hold the ready pose this long = the flick is armed
+const FLICK_WIN   = 1500;    // ms after the arm was last refreshed for the flick to land
+const FLICK_OUT   = 0.05;    // how squarely an index must point away from the other hand (soft: a wrist tilt is enough)
+const FLICK_MS    = 70;      // both indexes outwards (or the hands swung out) this long = the toggle
+const FLICK_NEAR  = 0.8;     // the hands must be at least this far apart (palm lengths)
+const FLICK_GROW  = 0.35;    // … or draw this much further apart inside FLICK_GROW_MS: a forearm swing, no wrist
+const FLICK_GROW_MS = 600;   // the window the hands' separation is watched over
+const FLICK_LOCK_MS = 700;   // after a toggle, the gesture is ignored this long
 const flick = { lSince: 0, armedAt: 0, outSince: 0, lockUntil: 0, sepHist: [], dbg: null };
 
 function palmCentre(t){
@@ -2884,17 +2920,16 @@ function sq(p){
 const dot = (a, b) => a.x * b.x + a.y * b.y;
 const norm = v => { const m = Math.hypot(v.x, v.y) || 1e-6; return { x: v.x / m, y: v.y / m }; };
 
-// one hand making an L: index and thumb out (and not pinched together), the other three folded
+// v3.16: a hand READY for the flick. This used to demand a strict L — thumb out, three fingers
+// folded — which meant bending the wrists into a shape and read as nothing on a real hand. Now
+// any extended index counts (an open palm, a flat hand, a relaxed L); only a closed fist or a
+// pinch is refused, so the forearm alone can carry the gesture.
 function lShape(t){
   const p = t.pts;
   const s = dist2(p[0], p[9]) || 1e-6;
-  if (dist2(p[8], p[5]) / s < L_INDEX_OUT) return false;      // index folded
-  if (dist2(p[4], p[5]) / s < L_THUMB_OUT) return false;      // thumb tucked
+  if (dist2(p[8], p[5]) / s < L_INDEX_OUT) return false;      // index folded: a fist, not a flick
   if (dist2(p[4], p[8]) / s < L_SPREAD) return false;         // thumb and index pinched
-  let folded = 0;
-  for (const [tip, mcp] of [[12,9],[16,13],[20,17]])
-    if (dist2(p[tip], p[mcp]) / s <= L_FOLD) folded++;
-  return folded >= 2;
+  return true;
 }
 
 // how squarely the two indexes point away from each other: 1 = straight out, -1 = at each
@@ -2946,31 +2981,34 @@ function trackFlick(now){
   }
   const a = live[0], b = live[1];
   const l = lShape(a) && lShape(b);
+  const sp = spreadNow(a, b, now);              // v3.16: the arms' own motion is watched always
   const dir = l ? outwardness(a, b) : -1;            // the wrist flick: indexes pointing outwards
-  const sp  = l ? spreadNow(a, b, now) : { sep: 0, grow: 0 };
-  const swing = l && sp.grow >= FLICK_GROW && sp.sep >= FLICK_NEAR;   // the forearm flick: hands swung out
+  const swing = sp.grow >= FLICK_GROW && sp.sep >= FLICK_NEAR;   // the forearm flick: hands swung out
   flick.dbg = { l, armed: !!flick.armedAt, out: dir, grow: sp.grow, at: project((a.pts[0].x + b.pts[0].x) / 2,
                                                            (a.pts[0].y + b.pts[0].y) / 2) };
 
-  if (!l){ flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0; flick.sepHist.length = 0; return; }
-  if (dir < FLICK_OUT && !swing){              // the L is held, the indexes still in
+  // v3.16: a hand that closes for a frame must not wipe a swing that is already under way — only
+  // the arming is dropped, the separation history keeps its window
+  if (!l){ flick.lSince = 0; flick.outSince = 0;
+           if (now - flick.armedAt > FLICK_WIN) flick.armedAt = 0;
+           return; }
+  if (dir < FLICK_OUT && !swing){              // the hands are held ready, the indexes still in
     flick.outSince = 0;
     if (!flick.lSince) flick.lSince = now;
-    // once the L has been held long enough it stays armed for as long as it keeps being held,
-    // so the flick can come whenever the wrists are ready
+    // once the hold has been met it stays armed for as long as the hands are ready
     if (now - flick.lSince >= L_HOLD_MS) flick.armedAt = now;
     return;
   }
-  if (!flick.armedAt) return;                  // indexes out with no L before them: not a flick
+  if (!flick.armedAt) return;                  // indexes out with no ready hold before them: not a flick
   if (now - flick.armedAt > FLICK_WIN){        // the arm went stale — start over
     flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0; flick.sepHist.length = 0; return;
   }
   if (now < flick.lockUntil) return;
   if (!flick.outSince) flick.outSince = now;
   if (now - flick.outSince >= FLICK_MS){
-    if (!state.power) powerOn(true);        // v3.12: the dark glass wakes on the same two-L flick
+    if (!state.power) powerOn(true);        // v3.12: the dark glass wakes on the same flick
     else setTracking(!state.tracking, now);
-    flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0;
+    flick.lSince = 0; flick.armedAt = 0; flick.outSince = 0; flick.sepHist.length = 0;
   }
 }
 
@@ -3460,6 +3498,7 @@ function tick(now){
   followSchedBtn();               // the timetable card keeps up with its button
   stepAwake(now);                 // v3.12: 30 min with nobody in front of the glass and it powers off
   stepSam(now);                   // v3.12: SAM's line types out a character at a time
+  voiceTick();                    // v3.16: … and the orb breathes with the voice while it plays
   stepSamAway();                  // v3.13: the orb steps aside while the Scanner is open
   if (state.power) scanApp.track(now);  // the scanner's model: a pinch spins it, a fist moves it
 
@@ -3919,6 +3958,7 @@ function powerOff(){
   state.power = false;
   offEl.classList.add('on');
   samSilence();
+  voiceStop();                                 // v3.16: the dark glass goes quiet too
   // the two-L flick is the only way back, so the hands must be listening behind the dark glass
   if (!state.tracking) setTracking(true, performance.now());
 }
@@ -3935,12 +3975,105 @@ function samSay(msg){
   samTypeEl.textContent = '';
   samEl.classList.remove('erase');
   samEl.classList.add('say');
+  voiceSay(msg);                        // v3.16: every line he types is also spoken
 }
 function samSilence(){
   samG.on = false; samG.msg = ''; samG.n = 0; samG.phase = 'idle';
   samTypeEl.textContent = '';
   samEl.classList.remove('say');
   samEl.classList.remove('erase');
+}
+
+/* ---------- v3.16: SAM's voice — Kokoro TTS on this Mac -------------------------------------
+   voice/tts_server.py listens on 127.0.0.1:8011, synthesises the line with Kokoro and hands back
+   a WAV; we play it through WebAudio, so the volume is one gain node, STOP is instant, and an
+   AnalyserNode reads the level that voiceTick() feeds to the orb's --vamp. Loopback only — the
+   words never leave the machine. If the server is not running (or the page is on https, where a
+   loopback fetch is mixed content) the fetch fails and he simply keeps typing in silence. */
+const VOICE_PORT   = 8011;
+const VOICE_BASE   = location.protocol === 'https:' ? null
+                   : `${location.protocol}//${location.hostname || '127.0.0.1'}:${VOICE_PORT}`;
+const VOICE_VOLS   = [30, 60, 100];         // the VOLUME row steps through these
+const VOICE_SPEEDS = [0.85, 1.0, 1.15, 1.3]; // and SPEED through these (Kokoro's own speed)
+const voice = {
+  muted: false, v: 1, vol: VOICE_VOLS[1] / 100, sp: 1, speed: VOICE_SPEEDS[1],
+  playing: false, ok: false, ctx: null, gain: null, an: null, src: null, req: 0,
+};
+const vampBuf = new Uint8Array(256);
+
+// the AudioContext is built on the first line, and resumed whenever a gesture lets us: browsers
+// keep it suspended until the user has touched the page once, so voiceUnlock below catches that
+function voiceAudio(){
+  if (!voice.ctx){
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    voice.ctx  = new AC();
+    voice.gain = voice.ctx.createGain();
+    voice.gain.gain.value = voice.muted ? 0 : voice.vol;
+    voice.an   = voice.ctx.createAnalyser();
+    voice.an.fftSize = 256;
+    voice.an.smoothingTimeConstant = .55;
+    voice.gain.connect(voice.an);
+    voice.an.connect(voice.ctx.destination);
+  }
+  if (voice.ctx.state === 'suspended') voice.ctx.resume().catch(() => {});
+  return voice.ctx;
+}
+function voiceUnlock(){ if (voice.ctx && voice.ctx.state === 'suspended') voice.ctx.resume().catch(() => {}); }
+for (const ev of ['pointerdown', 'keydown', 'touchstart'])
+  window.addEventListener(ev, voiceUnlock, { passive: true, capture: true });
+
+function voiceApplyGain(){
+  if (voice.gain) voice.gain.gain.value = voice.muted ? 0 : voice.vol;
+}
+function voiceStop(){
+  voice.req++;                                   // any WAV still on its way is dropped when it lands
+  if (voice.src){
+    try { voice.src.onended = null; voice.src.stop(); } catch (_) {}
+    voice.src = null;
+  }
+  voiceSilence();
+}
+function voiceSilence(){
+  voice.playing = false; voice.src = null;
+  samEl.classList.remove('voice');               // the idle keyframes take the orb back
+  samEl.style.removeProperty('--vamp');
+}
+async function voiceSay(text){
+  if (!VOICE_BASE || voice.muted) return;
+  const ctx = voiceAudio();
+  if (!ctx) return;
+  const req = ++voice.req;
+  if (voice.src){ try { voice.src.onended = null; voice.src.stop(); } catch (_) {} voice.src = null; }
+  let buf;
+  try {
+    const r = await fetch(VOICE_BASE + '/say', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text, speed: voice.speed }),
+    });
+    if (!r.ok) throw new Error('voice ' + r.status);
+    buf = await ctx.decodeAudioData(await r.arrayBuffer());
+  } catch (_) { voice.ok = false; return; }      // no server: he types, silently
+  if (req !== voice.req) return;                 // a newer line, or STOP, came in meanwhile
+  voice.ok = true;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(voice.gain);
+  src.onended = () => { if (voice.src === src) voiceSilence(); };
+  voice.src = src; voice.playing = true;
+  voiceApplyGain();
+  samEl.classList.add('voice');
+  src.start();
+}
+// every frame while he speaks: the audio's own level, eased, into --vamp
+function voiceTick(){
+  if (!voice.playing || !voice.an) return;
+  voice.an.getByteTimeDomainData(vampBuf);
+  let sum = 0;
+  for (let i = 0; i < vampBuf.length; i++){ const d = (vampBuf[i] - 128) / 128; sum += d * d; }
+  const lvl = Math.min(1, Math.sqrt(sum / vampBuf.length) * 4.2);   // speech rms ~.1–.25
+  const cur = parseFloat(samEl.style.getPropertyValue('--vamp')) || 0;
+  samEl.style.setProperty('--vamp', (cur + (lvl - cur) * 0.35).toFixed(3));
 }
 /* v3.14: the circle gives up half of his own line's width (plus the gap) on its right, so the
    circle and the words together stay centred as the line grows — and it eases there, so the

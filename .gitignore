@@ -1,3 +1,7 @@
+# voice/models/ and voice/.venv/ are downloads and a Python environment — never in the repo
+voice/models/
+voice/.venv/
+
 # local data and secrets — never in the repo
 health/data/
 scanner/data/

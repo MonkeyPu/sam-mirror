@@ -4,7 +4,7 @@ The claim board for agents working on SAM. Rules in `AGENTS.md`.
 
 `[ ]` open · `[>]` claimed (agent · date time · files) · `[x]` done (version)
 
-**Current version:** v3.14 · **Next version:** v3.15
+**Current version:** v3.16 · **Next version:** v3.17
 
 **Where it stands (2026-12-17):** the iPad prototype is `index.html` alone — camera as the
 mirror, hand tracking, the app library. Health arrives through `health/` (Apple Health →
@@ -33,6 +33,11 @@ installing Xcode is a ~30 GB download. Nothing else in SAM is blocked; T1–T9 s
 - [x] T22 — power button (whole display off, woken by the two-L flick), auto-off after 30 min with nobody in front of the glass, and SAM the assistant at the top centre who types "goodmorning sir" on a morning wake — orion · v3.12 · index.html
 - [x] T23 — SAM twice the size and a real HUD element (drag, throw, size), greeting by the hour, `#pwr` and the Scanner pills in the Apple material, the orb steps aside while the Scanner is open — orion · v3.13 · index.html, scanner/scan.css, scanner/scanner.js
 - [x] T24 — SAM is a flat circle with no shading, types faster, slides so the circle and his line stay centred, then deletes the line as the caret slides back to him — orion · v3.14 · index.html
+- [x] T25 — hands-off/hands-on flick: looser pose (any open hand, no L), the forearm swing is the
+  main trigger, ~100 ms to land — orion · v3.16 · index.html
+- [x] T26 — SAM speaks: local Kokoro TTS (`voice/tts_server.py` on 127.0.0.1:8011), bm_george
+  voice, orb pulses with the audio, MUTE / VOLUME / SPEED / STOP rows in settings — orion ·
+  v3.16 · index.html, voice/
 - [ ] T14 — **paused 2026-12-20 on wifi** — build the SAMScanner iPhone app on Xcode (not installed on the Mac yet) and confirm real TrueDepth depth reaches the Mac: depth format, 640×480 map, valid %, range · scanner/ios/
 - [ ] T15 — depth → point clouds: unproject with `intr`, attach RGB, drop invalid pixels, in the Mac backend (numpy/Open3D if installed) · scanner/server.py
 - [ ] T16 — multi-frame: ICP between successive clouds, object pose, TSDF fusion in Open3D · scanner/
