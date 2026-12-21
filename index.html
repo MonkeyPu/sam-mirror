@@ -632,7 +632,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.17</span></div>
+  <div id="mark">SAM<span id="ver">v3.18</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -3935,6 +3935,7 @@ function openScanner(){
    evening (18:00–04:30), and from v3.13 he is twice the size, clear of the top edge, and drags,
    throws and sizes like every other element. */
 const IDLE_OFF_MS  = 30 * 60 * 1000;   // 30 min with no hands in front of the glass
+const OFF_VOICE_MS = 25 * 60 * 1000;   // v3.18: he only speaks on a power-on after this long off
 const DAY_FROM     = 4 * 60 + 30;      // 04:30 — good morning
 const NOON         = 12 * 60;          // 12:00 — good afternoon
 const EVENING      = 18 * 60;          // 18:00 — good evening, through to 04:30
@@ -3948,6 +3949,7 @@ const samEl     = document.getElementById('sam');
 const samTypeEl = document.getElementById('samtype');
 const samTextEl = document.getElementById('samtext');
 const awake     = { last: performance.now() };
+let   offAt     = 0;                          // v3.18: when the glass went dark, for the voice rule
 const samG      = { msg:'', n:0, t0:0, phase:'idle', on:false, last:0 };
 const samIt     = hud.items.find(it => it.name === 'SAM');
 
@@ -3962,6 +3964,7 @@ const greetingNow = () => {
 function powerOff(){
   if (!state.power) return;
   state.power = false;
+  offAt = performance.now();                   // v3.18: the clock he must stay off for to speak
   offEl.classList.add('on');
   samSilence();
   voiceStop();                                 // v3.16: the dark glass goes quiet too
@@ -3973,15 +3976,18 @@ function powerOn(byGesture){
   state.power = true;
   offEl.classList.remove('on');
   awake.last = performance.now();              // the 30 min start again from the wake
-  if (byGesture) samSay(greetingNow());
+  /* v3.18: the voice only comes back when the glass has been dark a while — a quick off and on
+     just types the greeting; after OFF_VOICE_MS he says it out loud too */
+  const longOff = !!offAt && performance.now() - offAt >= OFF_VOICE_MS;
+  if (byGesture) samSay(greetingNow(), longOff);
 }
 
-function samSay(msg){
+function samSay(msg, speak){
   samG.msg = msg; samG.n = 0; samG.t0 = performance.now(); samG.phase = 'type'; samG.on = true;
   samTypeEl.textContent = '';
   samEl.classList.remove('erase');
   samEl.classList.add('say');
-  voiceSay(msg);                        // v3.16: every line he types is also spoken
+  if (speak) voiceSay(msg);             // v3.18: only the long-off power-on is spoken aloud
 }
 function samSilence(){
   samG.on = false; samG.msg = ''; samG.n = 0; samG.phase = 'idle';
@@ -4153,6 +4159,7 @@ requestAnimationFrame(tick);
   bootEl.classList.add('gone');
   setTimeout(() => bootEl.remove(), 700);
   // v3.15: a refresh or a reopen of the glass counts as a power-on, so he greets then too
+  // v3.18: a refresh only types the greeting — the voice stays off until a real power-on
   samSay(greetingNow());
   startCalibration(performance.now());   // ask which hand is which before anything else
 })();
