@@ -503,7 +503,7 @@
     padding:9px 12px;border-top:.5px solid var(--hair)}
   #panel .prow:first-child{border-top:none}
   #panel .pk{display:flex;align-items:center;gap:8px;font-size:.94em;font-weight:500;
-    color:var(--label)}
+    flex:1 1 auto;min-width:0;color:var(--label)}
   #panel .pic{width:1.55em;height:1.55em;flex:none;display:grid;place-items:center;
     border-radius:.5em;background:rgba(118,118,128,.34);color:#fff}
   #panel .pic svg{width:1.05em;height:1.05em;display:block}
@@ -524,6 +524,29 @@
   /* v3.16: a row that shows a value instead of a switch — VOLUME and SPEED */
   #panel .pval{flex:none;font-size:.88em;font-weight:500;letter-spacing:.04em;
     color:var(--ink);font-variant-numeric:tabular-nums}
+  /* v3.19: the row's own +/− circle — green + gives the setting a button on the glass,
+     red − takes it away */
+  #panel .ppin{flex:none;width:1.85em;height:1.85em;border-radius:50%;display:grid;
+    place-items:center;font-size:.82em;font-weight:700;line-height:1;color:#fff;
+    transition:background .2s var(--ease)}
+  #panel .ppin.add{background:#30D158}
+  #panel .ppin.rm{background:#FF453A}
+
+  /* v3.19: a setting's own button out on the glass. It stacks down the left edge, and +drags,
+     sizes and throws like every other element. `.on` lights it while its setting is on. */
+  #stage .pin{
+    position:absolute;z-index:3;left:var(--px,calc(var(--sw) * .087));
+    top:var(--py,calc(var(--sh) * .42));
+    height:44px;padding:0 16px;display:grid;place-items:center;border-radius:22px;
+    background:rgba(118,118,128,.32);border:.5px solid rgba(255,255,255,.18);color:#fff;
+    -webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);
+    box-shadow:0 2px 12px rgba(0,0,0,.3),inset 0 .5px 0 rgba(255,255,255,.14);
+    font-family:var(--font);font-size:11px;font-weight:600;letter-spacing:.07em;
+    text-transform:uppercase;white-space:nowrap;
+    transition:background .2s var(--ease),border-color .2s var(--ease),box-shadow .2s var(--ease);
+  }
+  #stage .pin.on{background:rgba(10,132,255,.88);border-color:rgba(255,255,255,.28);
+    box-shadow:0 4px 20px rgba(10,132,255,.5),inset 0 .5px 0 rgba(255,255,255,.2)}
 
   #stats{font-size:11px;font-weight:500;letter-spacing:-.01em;text-transform:none;color:var(--label2);
     text-shadow:0 1px 3px rgba(0,0,0,.5)}
@@ -632,7 +655,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.18</span></div>
+  <div id="mark">SAM<span id="ver">v3.19</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -1004,6 +1027,14 @@ for (const r of ROWS){
   }
   k.appendChild(document.createTextNode(r.label));
   el.appendChild(k);
+  // v3.19: the row's own +/− — a green + gives this setting a button on the glass, a red −
+  // takes it away. It is its own pinch target, so it wins over the row it sits in
+  const pp = document.createElement('span');
+  pp.className = 'ppin add'; pp.textContent = '+';
+  el.appendChild(pp);
+  r.pp = pp; r.pinIt = null; r.pinBox = null;
+  r.pinItem = { pressOnRelease: true, scalable: false, draggable: false,
+                press(){ togglePin(r); } };
   const c = document.createElement('span');
   if (r.fric){ c.className = 'prd'; c.innerHTML = TICK; }        // one choice: a tick, not a switch
   else if (r.go){ c.className = 'pgo'; c.innerHTML = CHEV; }     // does something: no on or off
@@ -1022,8 +1053,77 @@ function refreshRows(){
   for (const r of ROWS){
     r.el.classList.toggle('on', r.val ? false : !!r.get());
     if (r.val) r.el.querySelector('.pval').textContent = r.val();   // v3.16: VOLUME / SPEED
+    // v3.19: the circle is green + while the setting is off the glass, red − while it is on it
+    r.pp.textContent = r.pinIt ? '−' : '+';
+    r.pp.className = 'ppin ' + (r.pinIt ? 'rm' : 'add');
+  }
+  // a pin on the glass lights up while its setting is on, and shows the value it holds
+  for (const it of PINS){
+    const r = it.row;
+    it.el.classList.toggle('on', r.val ? false : !!r.get());
+    it.el.textContent = r.val ? r.name + ' ' + r.val() : r.name;
+    const b = boxOf(it.el), s = it.s || 1;
+    it.rw = Math.max(20, b.width  / (2 * s));
+    it.rh = Math.max(10, b.height / (2 * s));
   }
 }
+
+/* v3.19: every setting can be given a button of its own out on the glass, and taken back off
+   it. A pin is an ordinary HUD item — it drags, sizes and throws like the rest, and a pinch
+   runs the row it came from. The pins stack down the left edge, in the order they were added */
+const PINS = [];
+function restackPins(){
+  PINS.forEach((it, i) => {
+    it.el.style.setProperty('--px', 'calc(var(--sw) * .087)');
+    it.el.style.setProperty('--py', 'calc(var(--sh) * .42 + ' + (i * 54) + 'px)');
+  });
+}
+function measurePin(it){
+  it.el.style.left = ''; it.el.style.top = ''; it.el.style.transform = '';
+  const r = boxOf(it.el);
+  it.rw = Math.max(20, r.width  / 2);
+  it.rh = Math.max(10, r.height / 2);
+  it.x = r.left + r.width  / 2;
+  it.y = r.top  + r.height / 2;
+  it.s = 1;
+  it.el.style.right = 'auto'; it.el.style.bottom = 'auto';
+  it.el.style.transformOrigin = '50% 50%';
+  applyHud(it);
+  it.hx = it.x; it.hy = it.y; it.hs = it.s;
+}
+function pinAdd(r){
+  if (r.pinIt) return;
+  const el = document.createElement('div');
+  el.className = 'pin';
+  el.textContent = r.name;
+  stageEl.appendChild(el);
+  const it = { el, row: r, name: 'PIN ' + r.name, scalable: false, draggable: false,
+               press(){ r.run(); refreshRows(); } };
+  r.pinIt = it;
+  PINS.push(it);
+  hud.items.push(it);
+  restackPins();
+  for (const p of PINS) measurePin(p);
+  refreshRows();
+  actionFlash(r.name + ' ON THE GLASS');
+}
+function pinRemove(r){
+  const it = r.pinIt;
+  if (!it) return;
+  r.pinIt = null;
+  if (hud.grab && hud.grab.item === it) hud.grab = null;
+  if (hud.throw && hud.throw.item === it) hud.throw = null;
+  for (const [idx, h] of [...hud.holds]) if (h.item === it) hud.holds.delete(idx);
+  hud.glide.delete(it);
+  hud.items.splice(hud.items.indexOf(it), 1);
+  PINS.splice(PINS.indexOf(it), 1);
+  it.el.remove();
+  restackPins();
+  for (const p of PINS) measurePin(p);
+  refreshRows();
+  actionFlash(r.name + ' OFF THE GLASS');
+}
+function togglePin(r){ r.pinIt ? pinRemove(r) : pinAdd(r); }
 
 // a scroll moves the rows under the fingers, so their pinch boxes are read again
 listEl.addEventListener('scroll', () => { if (panel.open) measurePanel(); }, { passive: true });
@@ -1081,9 +1181,16 @@ function measurePanel(){
     const x0 = Math.max(b.left, lv.left),                 x1 = Math.min(b.left + b.width,  lv.left + lv.width);
     const y0 = Math.max(b.top,  lv.top),                  y1 = Math.min(b.top  + b.height, lv.top  + lv.height);
     const w = x1 - x0, h = y1 - y0;
-    if (w < 16 || h < 12){ r.box = null; continue; }       // nothing of it showing: no pinch box
+    if (w < 16 || h < 12){ r.box = null; r.pinBox = null; continue; }   // nothing of it showing: no pinch box
     r.box = { dx: x0 + w / 2 - cx, dy: y0 + h / 2 - cy,
               rw: Math.max(8, w / 2), rh: Math.max(6, h / 2) };
+    // v3.19: the row's +/− circle is a pinch box of its own, on the same terms
+    const pb = boxOf(r.pp);
+    const px0 = Math.max(pb.left, lv.left), px1 = Math.min(pb.left + pb.width,  lv.left + lv.width);
+    const py0 = Math.max(pb.top,  lv.top),  py1 = Math.min(pb.top  + pb.height, lv.top  + lv.height);
+    const pw = px1 - px0, ph = py1 - py0;
+    r.pinBox = (pw < 8 || ph < 8) ? null :
+      { dx: px0 + pw / 2 - cx, dy: py0 + ph / 2 - cy, rw: Math.max(8, pw / 2), rh: Math.max(8, ph / 2) };
   }
   clampHud();
 }
@@ -2436,6 +2543,10 @@ function hudTargets(){
     out.push({ x: ward.x + t.box.dx, y: ward.y + t.box.dy,
                rw: t.box.rw, rh: t.box.rh, item: t.item });
   if (panel.open){
+    // v3.19: a row's +/− circle sits inside the row, so it is offered before the row itself
+    for (const r of ROWS) if (r.pinBox)
+      out.push({ x: panel.x + r.pinBox.dx, y: panel.y + r.pinBox.dy,
+                 rw: r.pinBox.rw, rh: r.pinBox.rh, item: r.pinItem });
     for (const r of ROWS) if (r.box)
       out.push({ x: panel.x + r.box.dx, y: panel.y + r.box.dy, rw: r.box.rw, rh: r.box.rh, item: r });
   }
