@@ -632,7 +632,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.16</span></div>
+  <div id="mark">SAM<span id="ver">v3.17</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -2088,9 +2088,8 @@ function drawLibDbg(){
   ctx.restore();
 }
 
-// LIB DBG also shows the L-flick: both hands in an L, the L held, how squarely the
-// indexes point away from each other against FLICK_OUT, and how far the hands have drawn
-// apart against FLICK_GROW (the forearm flick)
+// LIB DBG also shows the L-flick: both hands in the strict L, indexes pointing up, the pose
+// held, and how squarely the indexes point away from each other against FLICK_OUT
 function drawFlickDbg(){
   const d = flick.dbg;
   if (!state.libDbg || !d) return;
@@ -2101,9 +2100,9 @@ function drawFlickDbg(){
   ctx.fillStyle = '#FFFFFF';
   ctx.shadowColor = 'rgba(0,0,0,.85)';
   ctx.shadowBlur = 6 * unit;
-  ctx.fillText((d.armed ? 'L HELD  ' : '') + (d.l ? 'L  ' : '–  ') +
-               'out ' + d.out.toFixed(2) + ' / ' + FLICK_OUT.toFixed(2) +
-               '   out ' + d.grow.toFixed(2) + ' / ' + FLICK_GROW.toFixed(2),
+  ctx.fillText((d.armed ? 'L HELD  ' : '') + (d.l ? 'L  ' : '–  ') + (d.up ? 'UP  ' : '–  ') +
+               'out ' + d.out.toFixed(2) + ' / ' + FLICK_OUT.toFixed(2),
+               '   grow ' + d.grow.toFixed(2) + ' / ' + FLICK_GROW.toFixed(2),
     d.at.x, d.at.y - 78 * unit);
   ctx.restore();
 }
@@ -2879,31 +2878,28 @@ function matchTracks(seen, tracks){
 }
 
 /* ---------- L flick: the hands off / on toggle ---------- */
-/* Read from the CAMERA, not the mic. Both hands are held ready — an open hand, a flat palm or a
-   relaxed L, anything with the index out and the fingers not pinched — and then the ARMS swing
-   outwards: the hands draw apart, which needs no wrist bend at all. The wrist flick still works
-   as a second way in: the two indexes swing round to point away from each other.
-   The L held for L_HOLD_MS arms it — the arm then stays live for as long as the L keeps
-   being held with the indexes in — and then either flick lands the toggle: the indexes swing
-   round to point away from each other, OR the forearms swing out so the hands draw FLICK_GROW
-   palm lengths further apart (a swinging wrist is enough, the arms can do it instead). Either
-   one held FLICK_MS turns tracking off, and the same gesture turns it back on. The hands must
-   come out of the outward pose before it can arm again, and nothing is read for FLICK_LOCK_MS
-   after a toggle.
+/* v3.17: the pose is strict and the move is a quarter turn of the wrist. Both hands hold a
+   proper L — index AND thumb out, middle, ring and pinky folded in — with the indexes pointing
+   UP. Held for L_HOLD_MS that arms it, and then both indexes swing round to point OUT, away
+   from each other, which lands the toggle. Either direction does the same thing: it turns
+   tracking off, and the same gesture turns it back on. v3.16's loose pose (any extended index)
+   plus its forearm-swing shortcut read an open palm or a hand passing by as a flick, which is
+   why the toggle fired on its own — both shortcuts are gone. The hands must come out of the
+   outward pose before it can arm again, and nothing is read for FLICK_LOCK_MS after a toggle.
    The crossed-hands toggle is gone: it fired while the library's diamond was being drawn. */
 /* the ratios below are palm lengths (wrist → middle knuckle), measured from experience with
    MediaPipe's 2D landmarks: an extended index reads ~0.6–0.75, a folded one ~0.2–0.3; a splayed
    thumb tip sits ~0.45–0.6 off the index knuckle, a tucked one ~0.25 */
-const L_INDEX_OUT = 0.42;    // index tip this far from its knuckle (palm lengths) = index out
 const L_SPREAD    = 0.25;    // thumb tip ↔ index tip closer than this apart = a pinch, not a flick
-const L_HOLD_MS   = 70;      // both hands hold the ready pose this long = the flick is armed
+const INDEX_UP    = 0.72;    // index tip this far above its knuckle along its own length = pointing up
+const L_HOLD_MS   = 180;     // both hands hold the ready pose this long = the flick is armed
 const FLICK_WIN   = 1500;    // ms after the arm was last refreshed for the flick to land
-const FLICK_OUT   = 0.05;    // how squarely an index must point away from the other hand (soft: a wrist tilt is enough)
-const FLICK_MS    = 70;      // both indexes outwards (or the hands swung out) this long = the toggle
+const FLICK_OUT   = 0.60;    // index pointing out: its length cleared the axis between the hands
+const FLICK_MS    = 110;     // both indexes pointing out this long = the toggle
 const FLICK_NEAR  = 0.8;     // the hands must be at least this far apart (palm lengths)
 const FLICK_GROW  = 0.35;    // … or draw this much further apart inside FLICK_GROW_MS: a forearm swing, no wrist
 const FLICK_GROW_MS = 600;   // the window the hands' separation is watched over
-const FLICK_LOCK_MS = 700;   // after a toggle, the gesture is ignored this long
+const FLICK_LOCK_MS = 900;   // after a toggle, the gesture is ignored this long
 const flick = { lSince: 0, armedAt: 0, outSince: 0, lockUntil: 0, sepHist: [], dbg: null };
 
 function palmCentre(t){
@@ -2920,16 +2916,23 @@ function sq(p){
 const dot = (a, b) => a.x * b.x + a.y * b.y;
 const norm = v => { const m = Math.hypot(v.x, v.y) || 1e-6; return { x: v.x / m, y: v.y / m }; };
 
-// v3.16: a hand READY for the flick. This used to demand a strict L — thumb out, three fingers
-// folded — which meant bending the wrists into a shape and read as nothing on a real hand. Now
-// any extended index counts (an open palm, a flat hand, a relaxed L); only a closed fist or a
-// pinch is refused, so the forearm alone can carry the gesture.
+// v3.17: the READY pose — a strict L on each hand: index and thumb out, middle, ring and pinky
+// folded. v3.16 accepted any extended index (an open palm, a flat hand), which is why a passing
+// hand armed the toggle.
 function lShape(t){
   const p = t.pts;
   const s = dist2(p[0], p[9]) || 1e-6;
-  if (dist2(p[8], p[5]) / s < L_INDEX_OUT) return false;      // index folded: a fist, not a flick
   if (dist2(p[4], p[8]) / s < L_SPREAD) return false;         // thumb and index pinched
-  return true;
+  const f = fingersUp(p);                                      // [thumb, index, middle, ring, pinky]
+  return f[0] && f[1] && !f[2] && !f[3] && !f[4];
+}
+
+// the index is pointing up: its tip sits INDEX_UP of the index's own length above the knuckle,
+// measured square against the frame (video y grows downward, so up is negative)
+function indexUp(t){
+  const k = sq(t.pts[5]), i = sq(t.pts[8]);
+  const len = Math.hypot(i.x - k.x, i.y - k.y) || 1e-6;
+  return (k.y - i.y) / len >= INDEX_UP;
 }
 
 // how squarely the two indexes point away from each other: 1 = straight out, -1 = at each
@@ -2945,9 +2948,9 @@ function outwardness(a, b){
   return Math.min(-dot(da, u), dot(db, u));
 }
 
-// how far the hands have drawn apart over the last FLICK_GROW_MS, in palm lengths: the
-// forearm-only version of the flick — the arms swing outwards and the hands travel with them,
-// so the index directions never have to change
+// how far the hands have drawn apart over the last FLICK_GROW_MS, in palm lengths. v3.17: it no
+// longer triggers anything (the forearm swing was a false-trigger source) — it feeds the LIB DBG
+// readout only
 function spreadNow(a, b, now){
   const ca = sq(palmCentre(a)), cb = sq(palmCentre(b));
   const s = (dist2(sq(a.pts[0]), sq(a.pts[9])) + dist2(sq(b.pts[0]), sq(b.pts[9]))) / 2 || 1e-6;
@@ -2980,11 +2983,11 @@ function trackFlick(now){
     return;
   }
   const a = live[0], b = live[1];
-  const l = lShape(a) && lShape(b);
-  const sp = spreadNow(a, b, now);              // v3.16: the arms' own motion is watched always
-  const dir = l ? outwardness(a, b) : -1;            // the wrist flick: indexes pointing outwards
-  const swing = sp.grow >= FLICK_GROW && sp.sep >= FLICK_NEAR;   // the forearm flick: hands swung out
-  flick.dbg = { l, armed: !!flick.armedAt, out: dir, grow: sp.grow, at: project((a.pts[0].x + b.pts[0].x) / 2,
+  const l = lShape(a) && lShape(b);              // v3.17: the strict L on both hands
+  const up = l && indexUp(a) && indexUp(b);      // … with both indexes pointing up
+  const sp = spreadNow(a, b, now);
+  const dir = l ? outwardness(a, b) : -1;            // how squarely the indexes point outwards
+  flick.dbg = { l, up, armed: !!flick.armedAt, out: dir, grow: sp.grow, at: project((a.pts[0].x + b.pts[0].x) / 2,
                                                            (a.pts[0].y + b.pts[0].y) / 2) };
 
   // v3.16: a hand that closes for a frame must not wipe a swing that is already under way — only
@@ -2992,10 +2995,13 @@ function trackFlick(now){
   if (!l){ flick.lSince = 0; flick.outSince = 0;
            if (now - flick.armedAt > FLICK_WIN) flick.armedAt = 0;
            return; }
-  if (dir < FLICK_OUT && !swing){              // the hands are held ready, the indexes still in
+  if (dir < FLICK_OUT){                        // v3.17: the ready pose — the L, indexes still up
     flick.outSince = 0;
+    if (!up){ flick.lSince = 0;                // right shape, wrong way round: no arm, no reset
+              if (now - flick.armedAt > FLICK_WIN) flick.armedAt = 0;
+              return; }
     if (!flick.lSince) flick.lSince = now;
-    // once the hold has been met it stays armed for as long as the hands are ready
+    // once the hold has been met it stays armed for as long as the pose is held
     if (now - flick.lSince >= L_HOLD_MS) flick.armedAt = now;
     return;
   }
