@@ -710,7 +710,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.26</span></div>
+  <div id="mark">SAM<span id="ver">v3.27</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -2795,6 +2795,7 @@ function updateHud(now, dt){
       applyHud(it);
       if (panel.open && it.name === 'SETTINGS') placePanel();   // the popup rides the gear
       separate(it);                                    // and it never slides under another element
+      if (it === samIt && samG.on) samFitText();       // v3.27: his free stretch follows him
       // the item's own travel is the throw: a flick release carries on, a still release does not
       g.hist.push({ x: it.x, y: it.y, t: now });
       while (g.hist.length > 2 && now - g.hist[0].t > THROW_WIN) g.hist.shift();
@@ -2818,6 +2819,7 @@ function updateHud(now, dt){
       applyHud(it);
       if (panel.open && it.name === 'SETTINGS') placePanel();
       separate(it);                                   // a coasting item stops at the others
+      if (it === samIt && samG.on) samFitText();      // v3.27: thrown too
     }
     // a throw that drifts close to the element's own spot is caught and eased home
     if (hud.throw && it.hx != null &&
@@ -3416,6 +3418,7 @@ function resize(){
   clampHud();
   if (panel.open) placePanel();                // the popup stays on its gear
   if (sched.open) placeSched();                // the timetable stays under its button
+  if (samG.on) samFitText();                   // v3.27: the free stretch is measured again
 }
 
 // normalised camera coords -> stage pixels: onto the feed's rect on the screen (mirror-flipped),
@@ -4144,7 +4147,7 @@ const samTypeEl = document.getElementById('samtype');
 const samTextEl = document.getElementById('samtext');
 const awake     = { last: performance.now() };
 let   offAt     = 0;                          // v3.18: when the glass went dark, for the voice rule
-const samG      = { msg:'', n:0, t0:0, phase:'idle', on:false, last:0 };
+const samG      = { msg:'', n:0, t0:0, phase:'idle', on:false, last:0, span:null };
 const samIt     = hud.items.find(it => it.name === 'SAM');
 
 // v3.13: what SAM says when the flick brings the glass back — the line depends on the hour
@@ -4298,6 +4301,11 @@ function voiceTick(){
 // works in both orientations. samCentre slides the orb so the words stay centred on the orb's
 // right edge and grow half their width each way, so the room is the nearer of the two gaps,
 // measured from that centre out to the first thing in the line's band.
+// v3.27: the free stretch, not twice the nearer gap. v3.26 capped the line at 2 x the nearer
+// gap out from cx, so anything close on one side (a pin, a shape, a button) squeezed a long
+// reply into a column a word wide. Now every element up in the line's band is sorted into the
+// ones to his left and the ones to his right, and the gap between the nearest of each is the
+// area the text is given — samG.span keeps it, and samCentre keeps the block inside it.
 const SAM_AVOID = '#clock,#mark,#pwr,#gear,#schedbtn,#chatbtn,#chatbox,' +
                   '#lib,#sched,#panel,#ward,#happ,#fitter,.pin,.samshape';
 function samFitText(){
@@ -4307,26 +4315,37 @@ function samFitText(){
   const fs  = parseFloat(getComputedStyle(samTextEl).fontSize) || 20;
   // samCentre slides the orb by half the line's width, so the words stay centred on the orb's
   // right edge (its home x, not where the slide has it this frame) and grow both ways from there
-  const cx  = samIt.x + samEl.offsetWidth / 2 * s + gap / 2;
+  const orbR = samEl.offsetWidth / 2 * s;
+  const cx  = samIt.x + orbR + gap / 2;
   const cy  = samIt.y;
   const hh  = fs * 1.3 * s / 2 + 6;                 // the band one line of this type occupies
-  let left  = S.w * .06;
-  let right = S.w * .94;
+  let left  = S.w * .05;
+  let right = S.w * .95;
   for (const el of document.querySelectorAll(SAM_AVOID)){
-    const r = boxOf(el);
+    const r = boxOf(el), r2 = r.left + r.width;      // r = box, r2 = its right edge
     if (r.width < 2 || r.height < 2) continue;               // display:none — not on the glass
     if (r.top > cy + hh || r.top + r.height < cy - hh) continue;   // not in the line's band
-    if (r.left >= cx) right = Math.min(right, r.left - pad);
-    else if (r.left + r.width <= cx) left = Math.max(left, r.left + r.width + pad);
-    else continue;                                           // the orb is sitting on it
+    if (r.left >= cx) right = Math.min(right, r.left - pad);        // a thing to his right
+    else if (r2 <= cx) left = Math.max(left, r2 + pad);            // a thing to his left
+    else if (cx - r.left > r2 - cx) left = Math.max(left, r2 + pad);   // he is sitting on it:
+    else right = Math.min(right, r.left - pad);                        // give up its far side
   }
-  const room = Math.max(160, 2 * Math.min(cx - left, right - cx));
-  samTextEl.style.maxWidth = Math.round(room / s) + 'px';
+  // a stretch this narrow would wrap into a vertical column, so take the whole glass instead
+  if (right - left < 260 * s){ left = S.w * .05; right = S.w * .95; }
+  samTextEl.style.maxWidth = Math.round((right - left) / s) + 'px';
+  // the block's left edge with no slide, and the stretch the slide has to keep it inside
+  samG.span = { left: left, right: right, base: samIt.x + orbR + gap };
 }
 
 function samCentre(now){
   const s  = samIt.s ?? 1;
-  const tx = samG.on ? -(SAM_GAP + samTextEl.offsetWidth) * s / 2 : 0;
+  const w  = samTextEl.offsetWidth * s;              // the block this frame — it grows as he types
+  let tx = samG.on ? -(SAM_GAP * s + w) / 2 : 0;     // centred on the orb's right edge, as before
+  const sp = samG.span;                              // v3.27: but never out of the free stretch
+  if (samG.on && sp){
+    const lo = sp.left - sp.base, hi = sp.right - sp.base - w;   // slide range that keeps it in
+    tx = lo > hi ? lo : Math.min(hi, Math.max(lo, tx));
+  }
   if (samIt.dx == null) samIt.dx = 0;
   const dt = Math.min(64, now - (samG.last || now));
   samG.last = now;
