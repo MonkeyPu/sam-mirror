@@ -179,7 +179,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {'error': 'bad request: %s' % err})
         cfg = read_env()
         if not cfg['SAM_API_KEY']:
-            return self._send(200, {'error': "no API key yet — paste SAM's key into brain/.env, then restart serve.command"})
+            return self._send(200, {'error': "no API key yet — paste SAM's key into brain/.env and save it (it is picked up at once)"})
         t0 = time.time()
         try:
             out = ask(cfg, data.get('scene') or {}, data.get('history') or [])
