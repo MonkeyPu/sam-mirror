@@ -8,4 +8,5 @@ scanner/data/
 brain/.env
 *.pyc
 __pycache__/
+index.html.bak
 .DS_Store

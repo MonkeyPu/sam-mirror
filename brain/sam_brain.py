@@ -17,7 +17,10 @@ The page runs the actions on itself (index.html, section "talking to SAM"). Loop
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -46,18 +49,25 @@ Actions you can take (as many as needed; [] for none):
 - {"do":"add_item","shape":"square"|"circle"|"rect"|"text","colour":"#RRGGBB","size":0.2,"x":0.5,"y":0.5,"attach":"right"|"left","text":"..."} — put something on the glass. shape "text" writes the words in "text" (6 words max, no "text" field needed for a shape). size is a fraction of the screen height (0.05-0.9, default 0.2). x,y are 0..1: 0.5,0.5 is the centre, 0,0 the top-left. Leave out attach to leave it where it was put; "right" or "left" makes it ride that palm.
 - {"do":"update_item","target":"last"|"<id>","colour":"#RRGGBB","size":0.3,"x":0.5,"y":0.5,"shape":"circle","text":"...","attach":"right"|"left"|"none"} — change something already on the glass. A field you leave out stays as it is.
 - {"do":"remove_item","target":"last"|"<id>"} — take an item off the glass.
-- {"do":"hud","name":"clock"|"sam"|"watermark"|"schedule"|"timetable"|"settings"|"power"|"library"|"fitter"|"health","x":0..1,"y":0..1,"size":1.0} — move or resize an element of the mirror itself.
-- {"do":"reset"} — every element on the glass glides back home.
+- {"do":"hud","name":"clock"|"sam"|"watermark"|"schedule"|"timetable"|"settings"|"power"|"library"|"fitter"|"health"|<a pin's NAME from the scene's pins list, e.g. "MUTE">,"x":0..1,"y":0..1,"size":1.0} — move or resize an element of the mirror itself, including any pinned switch's button.
+- {"do":"reset"} — every element on the glass glides back home; pins restack down the left edge.
+- {"do":"read_source","pattern":"<text to look for in index.html>"} — read the lines of the page's own source that contain that text, with line numbers. Use it whenever no action above does what he asked.
+- {"do":"source","find":"<text that is in index.html right now>","replace":"<the new text>"} — edit the page itself. "find" must occur exactly ONCE in index.html, copied character for character (indentation and line breaks included); "replace" takes its place. The glass reloads itself after a successful edit, so pins and items he put on it are gone — say so in one short line.
 
 Rules:
 - Do it, don't discuss it: one reply, a small action list, then a very short say. "open my schedule" means {"do":"open_app","app":"schedule"}.
 - "it", "that", "the square", "make it green" mean the most recent matching item in the scene — use its id as target, or "last". Never invent an id.
 - Colours are vivid hex (#RRGGBB). size, x and y are numbers, never strings.
-- Setting names come from the scene's settings list ("label [NAME]: on/off"); use them for setting and pin.
-- You can do anything the glass can do, so if he asks for something on it, find the action above and send it. Only refuse if it truly has no action here, and then say why in one short line with no actions.
+- Setting names come from the scene's settings list ("label [NAME]: on/off"); use them for setting, pin and label. A pin's name is the setting's NAME.
+- NEVER tell him you cannot do something, and never say something "needs an index.html change you cannot send". You own the page: for anything the actions above cannot do, send {"do":"read_source","pattern":"..."} first to see the code, then {"do":"source","find":"...","replace":"..."} to change it. That is how a missing feature, a style fix or a new gesture gets made.
 - Anything the glass can draw or change, he may ask for — it is his mirror. When he asks for a look, a symbol, a label, a position or a size, do it with the actions above (label, hud, add_item, update_item) rather than saying no.
-- Style: the whole app is Apple-like — sentence case ("Talk to SAM", not "TALK TO SAM"), SF type, iOS system colours (#0A84FF blue, #30D158 green, #FF453A red), frosted dark glass, no neon glow, no letter-spacing. Any words or items you put on the glass follow that.
-- The glass is hands-only except this chat bar; you are editing the page itself, so keep changes to the actions above."""
+- Style: the whole app is Apple-like — sentence case ("Talk to SAM", not "TALK TO SAM"), SF type, iOS system colours (#0A84FF blue, #30D158 green, #FF453A red), frosted dark glass, 22 px corners, no neon glow, no letter-spacing. The chat box and every card already look like that: anything you add to the page matches them exactly.
+- The glass is hands-only except this chat bar: never add a click, pointer, touch or wheel handler to index.html — controls are pinch targets only. Never touch the API key or the base URL."""
+
+SAM_DIR = os.path.dirname(HERE)
+PAGE_F  = os.path.join(SAM_DIR, 'index.html')
+PAGE_BAK = os.path.join(SAM_DIR, 'index.html.bak')
+NODE = shutil.which('node') or ('/usr/local/bin/node' if os.path.exists('/usr/local/bin/node') else None)
 
 _env = {'mtime': None, 'cfg': None}
 _chest = {'mtime': None, 'text': ''}
@@ -116,17 +126,113 @@ def system_prompt(scene):
             + json.dumps(scene or {}, ensure_ascii=False, separators=(',', ':')))
 
 
-def ask(cfg, scene, history):
+# ---------- editing the page itself (v3.24) ----------
+# SAM's brain runs on the Mac, in the repo, so it can do what the page cannot: read index.html
+# and change it. The model asks for a slice with read_source, then sends source edits; the
+# brain applies them (one exact, unique match each), keeps a backup, syntax-checks the script
+# with node --check and rolls a broken edit back. When one lands the page reloads itself.
+READS = ('read_source', 'source_read', 'grep', 'read')
+EDITS = ('source', 'edit_source', 'patch', 'code')
+
+
+def _do(a):
+    return str(a.get('do') or a.get('action') or '').strip().lower()
+
+
+def page_src():
+    with open(PAGE_F, encoding='utf-8') as f:
+        return f.read()
+
+
+def read_source(pattern):
+    """Every line of index.html that contains `pattern` (case-insensitive), with 2 lines either
+    side and its line number, so the model can copy the text round a change exactly."""
+    try:
+        lines = page_src().split('\n')
+    except OSError as err:
+        return 'index.html could not be read: %s' % err
+    pat = str(pattern or '').strip()
+    if not pat:
+        return 'index.html is %d lines long. Give a "pattern" to see the part you need.' % len(lines)
+    hits = [i for i, ln in enumerate(lines) if pat.lower() in ln.lower()]
+    if not hits:
+        return 'no line of index.html contains %r — try a shorter or different pattern.' % pat[:80]
+    out, seen = [], set()
+    for i in hits[:14]:
+        for n in range(max(0, i - 2), min(len(lines), i + 3)):
+            if n in seen:
+                continue
+            seen.add(n)
+            out.append('%4d| %s' % (n + 1, lines[n][:240]))
+        out.append('    --')
+    body = '\n'.join(out)
+    if len(hits) > 14:
+        body += '\n(%d lines match in all; the first 14 are shown above)' % len(hits)
+    return body[:8000]
+
+
+def page_ok(src):
+    """The page's own script must still parse. node --check on the inline module; if node is
+    not on this Mac the edit is let through unchecked."""
+    if not NODE:
+        return True
+    a = src.find('<script type="module">')
+    b = src.rfind('</script>')
+    if a < 0 or b <= a:
+        return False
+    js = src[a + len('<script type="module">'):b]
+    tmp = os.path.join(tempfile.gettempdir(), 'sam_page_check.mjs')
+    try:
+        with open(tmp, 'w', encoding='utf-8') as f:
+            f.write(js)
+        p = subprocess.run([NODE, '--check', tmp], capture_output=True, text=True, timeout=30)
+    except Exception:
+        return True
+    return p.returncode == 0
+
+
+def apply_source(find, replace):
+    """One exact, unique replacement in index.html. Returns '' when it landed, else the reason."""
+    find = find if isinstance(find, str) else ''
+    replace = replace if isinstance(replace, str) else ''
+    if not find:
+        return 'the "find" text was empty'
+    try:
+        src = page_src()
+    except OSError as err:
+        return 'index.html could not be read: %s' % err
+    n = src.count(find)
+    if n == 0:
+        return ('that exact "find" text is not in index.html — read it again with read_source '
+                'and copy it character for character, indentation and line breaks included')
+    if n > 1:
+        return 'that "find" text appears %d times in index.html — make it longer so it is unique' % n
+    new = src.replace(find, replace, 1)
+    try:
+        with open(PAGE_BAK, 'w', encoding='utf-8') as f:
+            f.write(src)
+        with open(PAGE_F, 'w', encoding='utf-8') as f:
+            f.write(new)
+    except OSError as err:
+        return 'index.html could not be written: %s' % err
+    if not page_ok(new):
+        try:
+            with open(PAGE_F, 'w', encoding='utf-8') as f:
+                f.write(src)
+        except OSError:
+            pass
+        return "the edit broke the page's script, so it was rolled back — nothing changed"
+    return ''
+
+
+def _complete(cfg, msgs):
+    """One trip to the model. Returns (say, actions)."""
     url = cfg['SAM_API_BASE'].rstrip('/') + '/chat/completions'
-    msgs = [{'role': 'system', 'content': system_prompt(scene)}]
-    for m in history[-12:]:
-        if m.get('role') in ('user', 'assistant') and m.get('content'):
-            msgs.append({'role': m['role'], 'content': str(m['content'])[:4000]})
     body = {
         'model': cfg['SAM_MODEL'] or 'deepseek-chat',
         'messages': msgs,
-        'temperature': 0.3,
-        'max_tokens': 700,
+        'temperature': 0.2,
+        'max_tokens': 1200,
         'response_format': {'type': 'json_object'},
         'stream': False,
     }
@@ -134,7 +240,7 @@ def ask(cfg, scene, history):
         url, data=json.dumps(body).encode('utf-8'),
         headers={'Content-Type': 'application/json',
                  'Authorization': 'Bearer ' + cfg['SAM_API_KEY']})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with urllib.request.urlopen(req, timeout=60) as r:
         j = json.loads(r.read().decode('utf-8'))
     txt = (j.get('choices') or [{}])[0].get('message', {}).get('content', '') or ''
     try:
@@ -147,8 +253,45 @@ def ask(cfg, scene, history):
     acts = out.get('actions')
     if not isinstance(acts, list):
         acts = []
-    acts = [a for a in acts if isinstance(a, dict)][:12]
-    return {'say': say, 'actions': acts}
+    return say, [a for a in acts if isinstance(a, dict)][:12]
+
+
+def ask(cfg, scene, history):
+    msgs = [{'role': 'system', 'content': system_prompt(scene)}]
+    for m in history[-12:]:
+        if m.get('role') in ('user', 'assistant') and m.get('content'):
+            msgs.append({'role': m['role'], 'content': str(m['content'])[:4000]})
+    say, acts = '', []
+    for _ in range(4):
+        say, acts = _complete(cfg, msgs)
+        reads = [a for a in acts if _do(a) in READS]
+        if not reads:
+            break
+        chunk = '\n\n'.join(
+            'pattern %r:\n%s' % (str(a.get('pattern') or a.get('find') or '')[:80],
+                                 read_source(a.get('pattern') or a.get('find')))
+            for a in reads)
+        msgs.append({'role': 'assistant',
+                     'content': json.dumps({'say': say, 'actions': acts}, ensure_ascii=False)})
+        msgs.append({'role': 'user', 'content':
+                     'Here is that part of index.html:\n' + chunk[:9000] +
+                     '\n\nNow reply with the final JSON: the actions that make the change, '
+                     'including any {"do":"source","find":...,"replace":...} edits.'})
+        acts = [a for a in acts if _do(a) not in READS]
+    keep, errs, edits = [], [], 0
+    for a in acts:
+        if _do(a) in EDITS:
+            edits += 1
+            bad = apply_source(
+                a.get('find') if a.get('find') is not None else a.get('old'),
+                a.get('replace') if a.get('replace') is not None else a.get('new', a.get('text')))
+            if bad:
+                errs.append(bad)
+        else:
+            keep.append(a)
+    if errs:
+        say = ((say + ' ') if say else '') + 'Could not edit the page: ' + errs[0]
+    return {'say': say[:600], 'actions': keep[:12], 'reload': edits > len(errs)}
 
 
 class Handler(BaseHTTPRequestHandler):

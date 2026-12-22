@@ -708,7 +708,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.23</span></div>
+  <div id="mark">SAM<span id="ver">v3.24</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -1148,6 +1148,7 @@ function restackPins(){
   });
 }
 function measurePin(it){
+  if (it.moved){ applyHud(it); return; }   // v3.24: someone dragged it off the stack — leave it there
   it.el.style.left = ''; it.el.style.top = ''; it.el.style.transform = '';
   const r = boxOf(it.el);
   it.rw = Math.max(20, r.width  / 2);
@@ -1168,7 +1169,7 @@ function pinAdd(r){
   el.textContent = p0.text;
   el.classList.toggle('sym', p0.sym);
   stageEl.appendChild(el);
-  const it = { el, row: r, name: 'PIN ' + r.name, scalable: false, draggable: false,
+  const it = { el, row: r, name: 'PIN ' + r.name, scalable: false, moved: false,
                press(){ r.run(); refreshRows(); } };
   r.pinIt = it;
   PINS.push(it);
@@ -2455,6 +2456,7 @@ function updateGlides(now){
 function resetHud(){
   hud.throw = null;
   for (const it of hud.items) glideHome(it, GLIDE_MS);
+  for (const p of PINS){ p.moved = false; measurePin(p); }   // v3.24: pins stack down the left again
   if (panel.open) placePanel();
   actionFlash('LAYOUT RESET');
 }
@@ -2687,6 +2689,7 @@ function trackPinchClicks(live, now){
 // item is moved at a time, and catching an item still coasting stops it where it is
 function startGrab(t, item, p, fist, now){
   if (item === sched) sched.moved = true;     // the fingers have taken the card: it stays put from here
+  if (item.row) item.moved = true;            // v3.24: a pin dragged by hand keeps the spot it was put in
   hud.grab = {
     idx: t.idx, item, fist: !!fist,
     // v3.14: SAM's dx is where the circle really sits, so a grab on him must not shift him
@@ -4592,11 +4595,17 @@ function chatHud(a){
   const want = String(a.name ?? a.target ?? a.item ?? '').trim().toLowerCase();
   if (!want) return false;
   const name = CHAT_HUD[want] || want.toUpperCase();
-  const it = hud.items.find(i => i.name === name || i.name.toLowerCase() === want);
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  // v3.24: a pinned switch is an element of the glass too — "MUTE", "pin mute" or "PIN MUTE"
+  // finds it, so the same action that moves the clock moves a pin
+  const bare = want.replace(/^pin\s+/, '');
+  const it = hud.items.find(i => i.name === name || i.name.toLowerCase() === want) ||
+             PINS.find(p => norm(p.row.name) === norm(bare) || norm(p.row.label) === norm(bare));
   if (!it) return false;
   if (a.x != null) it.x = clamp(+a.x * S.w, 0, S.w);
   if (a.y != null) it.y = clamp(+a.y * S.h, 0, S.h);
-  if (a.size != null) it.s = clamp(+a.size || 1, .3, 4);
+  if (a.size != null && !it.row) it.s = clamp(+a.size || 1, .3, 4);
+  if (it.row) it.moved = true;             // v3.24: a pin he moved stays where he put it
   it.hx = it.x; it.hy = it.y;
   applyHud(it);
   return true;
@@ -4618,6 +4627,8 @@ function chatRun(actions){
     else if (d === 'pin' || d === 'unpin')                           ok = chatPin(a);
     else if (d === 'label' || d === 'relabel' || d === 'rename' || d === 'customize' || d === 'customise')
                                                                      ok = chatLabel(a);
+    else if (d === 'source' || d === 'read_source' || d === 'edit_source' || d === 'code')
+                                                                     ok = true;   // v3.24: the brain edits index.html itself — the page only reloads
     else if (d === 'reset'){ resetHud(); ok = true; }
     else if (d === 'close'){
       ok = (a.panel ?? a.app ?? a.name) ? chatPanel({ ...a, do:'close', open:false }) : chatCloseAll();
@@ -4639,7 +4650,8 @@ function chatScene(){
     },
     settings: ROWS.map(r => (r.label || r.name) + ' [' + r.name + ']: ' +
                 (r.go ? 'button' : r.val ? r.val() : (r.get() ? 'on' : 'off'))),
-    pins: PINS.map(p => p.row.name + (p.row.pinText != null ? ' shows "' + p.row.pinText + '"' : '')),
+    pins: PINS.map(p => ({ name: p.row.name, shows: pinTextOf(p.row).text,
+                           x: +(p.x / S.w).toFixed(2), y: +(p.y / S.h).toFixed(2) })),
     hud: hud.items.filter(it => !it.free && !it.row)
                    .map(it => ({ name: it.name.toLowerCase(), size: +(it.s || 1).toFixed(2),
                                  x: +(it.x / S.w).toFixed(2), y: +(it.y / S.h).toFixed(2) })),
@@ -4692,6 +4704,8 @@ async function chatSend(){
     const actions = Array.isArray(j.actions) ? j.actions : [];
     chatRun(actions);
     if (say){ chatLog('a', say); samSay(say, true); }        // he says it aloud and types it
+    // v3.24: the brain edited index.html itself — reload so the glass he is looking at is the new page
+    if (j.reload) setTimeout(() => location.reload(), 1800);
     chat.history.push({ role: 'assistant', content: JSON.stringify({ say, actions }) });
     chat.history = chat.history.slice(-12);
   }catch(err){
