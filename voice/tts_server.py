@@ -202,7 +202,11 @@ def main():
             load()
         print(f"voice warm in {time.time() - t0:.1f}s", flush=True)
 
-    srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError as e:
+        raise SystemExit(f"cannot listen on 127.0.0.1:{args.port} ({e}) — a stale Python is still "
+                         "holding the port; quit it in Activity Monitor, then run serve.command")
     srv.daemon_threads = True
     print(f"SAM voice (Kokoro, {_voice_name}{' + ' + _blend_name if _blend_name else ''}) "
           f"on http://127.0.0.1:{args.port} — Ctrl-C to stop", flush=True)
