@@ -54,5 +54,7 @@ server is not running, he simply types, exactly as before.
 - `tts_server.py` — the HTTP server on 127.0.0.1:8011 and the Kokoro wrapper.
 - `say.py` — one line to a WAV, and `--list`.
 - `install.command` — model download + venv.
-- `models/` — `kokoro-v1.0.fp16.onnx` (122 MB) and `voices-v1.0.bin` (28 MB); gitignored.
+- `models/` — `kokoro-v1.0.fp16.onnx` (122 MB) and `voices-v1.0.bin` (28 MB); gitignored. A copy
+  in `~/Library/Application Support/SAM/voice/models` (or `$SAM_VOICE_MODELS`) is used first:
+  iCloud evicts big files on the synced Desktop, and a dataless model hangs the load forever.
 - `.venv/` — kokoro-onnx, onnxruntime, numpy, phonemizer, espeakng-loader; gitignored.
