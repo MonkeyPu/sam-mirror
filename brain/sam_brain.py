@@ -167,13 +167,15 @@ def read_source(pattern):
     hits = [i for i, ln in enumerate(lines) if pat.lower() in ln.lower()]
     if not hits:
         return 'no line of index.html contains %r — try a shorter or different pattern.' % pat[:80]
-    out, seen = [], set()
+    out, seen, top = [], set(), set(hits[:14])
     for i in hits[:14]:
         for n in range(max(0, i - 2), min(len(lines), i + 3)):
             if n in seen:
                 continue
             seen.add(n)
-            out.append('%4d| %s' % (n + 1, lines[n][:240]))
+            # v3.25: a matching line is shown in full (up to 600 chars) — "find" has to be
+            # copied character for character, and the page's lines run to 583 chars
+            out.append('%4d| %s' % (n + 1, lines[n][:(600 if n in top else 240)]))
         out.append('    --')
     body = '\n'.join(out)
     if len(hits) > 14:
@@ -266,17 +268,50 @@ def _complete(cfg, msgs):
     return say, [a for a in acts if isinstance(a, dict)][:12]
 
 
+def _find_of(a):
+    return a.get('find') if a.get('find') is not None else a.get('old')
+
+
+def _repl_of(a):
+    return a.get('replace') if a.get('replace') is not None else a.get('new', a.get('text'))
+
+
 def ask(cfg, scene, history):
     msgs = [{'role': 'system', 'content': system_prompt(scene)}]
     for m in history[-12:]:
         if m.get('role') in ('user', 'assistant') and m.get('content'):
             msgs.append({'role': m['role'], 'content': str(m['content'])[:4000]})
     say, acts = '', []
-    for _ in range(4):
+    landed, errs, read_any = 0, [], False
+    for _ in range(6):
         say, acts = _complete(cfg, msgs)
+        edits = [a for a in acts if _do(a) in EDITS]
         reads = [a for a in acts if _do(a) in READS]
+        if edits:
+            errs = []
+            for a in edits:
+                bad = apply_source(_find_of(a), _repl_of(a))
+                if bad:
+                    errs.append(bad)
+                else:
+                    landed += 1
+            if not errs:
+                break
+            # v3.25: an edit that did not land is fed back with the real lines, so the model
+            # can fix its "find" instead of the whole attempt ending in "could not edit"
+            f = str(_find_of(edits[0]) or '')
+            pat = (f.strip().split('\n')[0].strip()[:40]) or f.strip()[:40]
+            msgs.append({'role': 'assistant',
+                         'content': json.dumps({'say': say, 'actions': acts}, ensure_ascii=False)})
+            msgs.append({'role': 'user', 'content':
+                         'That edit did not land: %s\n\nHere is index.html around it:\n%s\n\n'
+                         'Reply with the corrected {"do":"source","find":...,"replace":...} now. '
+                         '"find" must be copied character for character and occur exactly once.'
+                         % (errs[0], read_source(pat)[:10000])})
+            continue
         if not reads:
             break
+        read_any = True
         chunk = '\n\n'.join(
             'pattern %r:\n%s' % (str(a.get('pattern') or a.get('find') or '')[:80],
                                  read_source(a.get('pattern') or a.get('find')))
@@ -284,24 +319,19 @@ def ask(cfg, scene, history):
         msgs.append({'role': 'assistant',
                      'content': json.dumps({'say': say, 'actions': acts}, ensure_ascii=False)})
         msgs.append({'role': 'user', 'content':
-                     'Here is that part of index.html:\n' + chunk[:9000] +
+                     'Here is that part of index.html:\n' + chunk[:12000] +
                      '\n\nNow reply with the final JSON: the actions that make the change, '
-                     'including any {"do":"source","find":...,"replace":...} edits.'})
-        acts = [a for a in acts if _do(a) not in READS]
-    keep, errs, edits = [], [], 0
-    for a in acts:
-        if _do(a) in EDITS:
-            edits += 1
-            bad = apply_source(
-                a.get('find') if a.get('find') is not None else a.get('old'),
-                a.get('replace') if a.get('replace') is not None else a.get('new', a.get('text')))
-            if bad:
-                errs.append(bad)
-        else:
-            keep.append(a)
+                     'including any {"do":"source","find":...,"replace":...} edits. '
+                     'Do not ask to read again unless the lines you need were not shown.'})
+    # v3.25: a read is a step, never the answer — read_source never goes back to the glass
+    keep = [a for a in acts if _do(a) not in EDITS and _do(a) not in READS]
     if errs:
         say = ((say + ' ') if say else '') + 'Could not edit the page: ' + errs[0]
-    return {'say': say[:1200], 'actions': keep[:12], 'reload': edits > len(errs)}
+    elif read_any and not landed and not keep and re.match(
+            r"(?i)\s*(reading|i'?m reading|let me|checking|looking|i'?ll look|i'?ll read|give me a)", say):
+        # the reads never became an edit: say so instead of leaving a dangling "reading..."
+        say = 'I read the code but did not make the change. Say it again, a little more specific.'
+    return {'say': say[:1200], 'actions': keep[:12], 'reload': landed > 0}
 
 
 class Handler(BaseHTTPRequestHandler):
