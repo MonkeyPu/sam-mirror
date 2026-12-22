@@ -343,6 +343,51 @@
   }
   body.stats #stats{display:block}
 
+  /* v3.20: talking to SAM. The one place on the glass that takes a keyboard: a chat button in
+     the bottom-left corner, and the card it opens above it. Everything else stays hands-only. */
+  #chatbtn{
+    position:absolute;z-index:6;left:calc(var(--sw) * .087);
+    bottom:calc(env(safe-area-inset-bottom) + 20px);
+    display:flex;align-items:center;gap:8px;padding:11px 16px 11px 13px;border-radius:999px;
+    background:rgba(0,0,0,.72);border:1.5px solid rgba(105,242,255,.85);color:var(--ink);
+    font:600 clamp(11px,calc(var(--sw) * .0135),14px)/1 var(--font);letter-spacing:.18em;
+    text-transform:uppercase;text-shadow:var(--ol);cursor:pointer;
+    box-shadow:0 0 0 3px rgba(0,0,0,.75),0 0 22px rgba(105,242,255,.25);
+    -webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);
+    -webkit-appearance:none;appearance:none;
+  }
+  #chatbtn::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--ink);
+    box-shadow:0 0 10px rgba(105,242,255,.9)}
+  #chatbox{
+    position:absolute;z-index:6;left:calc(var(--sw) * .087);
+    bottom:calc(env(safe-area-inset-bottom) + 72px);
+    width:min(440px,calc(var(--sw) * .74));display:none;padding:12px 14px 13px;border-radius:20px;
+    background:rgba(0,0,0,.88);border:1.5px solid rgba(105,242,255,.85);
+    box-shadow:0 0 0 3px rgba(0,0,0,.8),0 0 28px rgba(105,242,255,.25),inset 0 0 22px rgba(105,242,255,.05);
+    -webkit-backdrop-filter:blur(8px) saturate(1.2);backdrop-filter:blur(8px) saturate(1.2);
+  }
+  #chatbox.open{display:block}
+  #chatlog{max-height:32vh;overflow:auto;display:flex;flex-direction:column;gap:7px;margin-bottom:11px}
+  #chatlog:empty{display:none}
+  #chatlog .m{font-size:clamp(12px,calc(var(--sw) * .0135),15px);line-height:1.35;letter-spacing:.01em;
+    -webkit-user-select:text;user-select:text}
+  #chatlog .m.u{color:#fff;opacity:.92}
+  #chatlog .m.a{color:var(--ink);text-shadow:0 0 14px rgba(105,242,255,.35)}
+  #chatlog .m.e{color:#FF7A8A}
+  #chatin{
+    width:100%;background:rgba(105,242,255,.07);border:1.5px solid rgba(105,242,255,.55);
+    border-radius:13px;color:#fff;font:500 clamp(13px,calc(var(--sw) * .015),17px)/1.3 var(--font);
+    padding:11px 13px;outline:none;-webkit-user-select:text;user-select:text;
+    -webkit-appearance:none;appearance:none;
+  }
+  #chatin::placeholder{color:rgba(105,242,255,.55)}
+  #chatbox.busy #chatin{opacity:.45}
+  #chatbox.busy #chatlog::after{content:'…';color:var(--ink);opacity:.6}
+
+  /* what SAM puts on the glass when Nadim talks to him: an ordinary HUD element, so a pinch
+     still drags, throws and sizes it like every other one */
+  .samshape{position:absolute;z-index:1;pointer-events:none}
+
   /* boot / error card */
   #boot{
     position:absolute;inset:0;display:flex;flex-direction:column;
@@ -655,7 +700,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.19</span></div>
+  <div id="mark">SAM<span id="ver">v3.20</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -775,6 +820,12 @@
   </div>
   <div id="panel"><div class="ph">SETTINGS</div><div class="plist" id="plist"></div></div>
   <div id="stats"></div>
+  <button id="chatbtn" type="button"><span id="chatbtnl">TALK TO SAM</span></button>
+  <div id="chatbox">
+    <div id="chatlog"></div>
+    <input id="chatin" type="text" placeholder="tell SAM what to do…" autocomplete="off"
+           autocapitalize="off" autocorrect="off" spellcheck="false">
+  </div>
 
   <div id="boot">
     <div class="logo">SAM</div>
@@ -2311,11 +2362,13 @@ function measureHud(){
   // put every element back where the stylesheet lays it out before reading, so a flip of the
   // stage (vertical ↔ horizontal) re-measures the HUD instead of reusing the old stage's spots
   for (const it of hud.items){
+    if (it.free) continue;          // v3.20: what SAM put on the glass keeps its own spot
     it.el.style.left = ''; it.el.style.top = '';
     it.el.style.right = ''; it.el.style.bottom = '';
     it.el.style.transform = '';
   }
   for (const it of hud.items){
+    if (it.free) continue;
     const away = it.el.classList.contains('away');   // v3.13: measure it even while stepped aside
     if (away) it.el.classList.remove('away');
     const r = boxOf(it.el);
@@ -2342,6 +2395,7 @@ function measureHud(){
   // remember where every element belongs: RESET glides them all back here
   for (const it of hud.items){
     if (it === fitter) continue;      // the column's own home is set by measureFitter() when it opens
+    if (it.free) continue;            // v3.20: a shape SAM added keeps the home it was given
     it.hx = it.x; it.hy = it.y; it.hs = it.s;
   }
   hud.glide.clear();
@@ -3329,7 +3383,10 @@ function resize(){
   // the homes ride the new stage size, so a RESET still lands inside the screen after a resize
   if (oldW > 0 && (oldW !== S.w || oldH !== S.h)){
     const kx = S.w / oldW, ky = S.h / oldH;
-    for (const it of hud.items) if (it.hx != null){ it.hx *= kx; it.hy *= ky; }
+    for (const it of hud.items) if (it.hx != null){
+      it.hx *= kx; it.hy *= ky;
+      if (it.free && !it.attach){ it.x *= kx; it.y *= ky; applyHud(it); }   // v3.20
+    }
   }
   clampHud();
   if (panel.open) placePanel();                // the popup stays on its gear
@@ -3617,6 +3674,7 @@ function tick(now){
   stepSam(now);                   // v3.12: SAM's line types out a character at a time
   voiceTick();                    // v3.16: … and the orb breathes with the voice while it plays
   stepSamAway();                  // v3.13: the orb steps aside while the Scanner is open
+  stepChatShapes();               // v3.20: shapes SAM attached to a palm follow it
   if (state.power) scanApp.track(now);  // the scanner's model: a pinch spins it, a fist moves it
 
   // Fitter's pose model runs only while Fitter is on the stage
@@ -4247,6 +4305,258 @@ function stepSamAway(){
   samAwayShown = away;
   samEl.classList.toggle('away', away);
 }
+
+/* ---------- v3.20: talking to SAM — the chat bar, bottom left --------------------------------
+   The glass is hands-only since v3.9. This is the one exception Nadim asked for: a chat button
+   in the bottom-left corner, a text field and the Enter key. What he types goes to
+   brain/sam_brain.py on 127.0.0.1:8012 — loopback only; SAM's own API key lives there in
+   brain/.env (gitignored) and never reaches the public page. The brain answers with a small
+   JSON plan — one line to say, plus the actions the page then runs on itself: open an app,
+   add / change / remove something on the glass, flip a setting, reset the layout.
+   Memory: chat.items is what SAM has put on the glass (so "make it green" finds the square he
+   just made), and the last few turns go with every request. */
+const BRAIN_BASE = location.protocol === 'https:' ? null : 'http://127.0.0.1:8012';
+const chatBtnEl  = document.getElementById('chatbtn');
+const chatBtnLEl = document.getElementById('chatbtnl');
+const chatBoxEl  = document.getElementById('chatbox');
+const chatLogEl  = document.getElementById('chatlog');
+const chatInEl   = document.getElementById('chatin');
+
+const chat = {
+  open: false, busy: false,
+  history: [],   // { role, content } — the last few turns ride with every request
+  items: [],     // what SAM has put on the glass: { id, it, kind, colour, size, attach }
+  nextId: 1,
+};
+
+const CHAT_COLOURS = { red:'#FF3B30', green:'#3CFF6E', blue:'#3C8CFF', cyan:'#69F2FF',
+  white:'#FFFFFF', yellow:'#FFE23C', orange:'#FF9A2E', pink:'#FF6AD5', purple:'#B36BFF',
+  magenta:'#FF3CC8', lime:'#B4FF3C', teal:'#2EE6C8', black:'#101010', grey:'#9AA4AC', gray:'#9AA4AC' };
+function chatColour(c, fallback = '#69F2FF'){
+  if (!c) return fallback;
+  const s = String(c).trim().toLowerCase();
+  if (CHAT_COLOURS[s]) return CHAT_COLOURS[s];
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(s)) return s;
+  return fallback;
+}
+const CHAT_SHAPES = ['square', 'circle', 'rect'];
+
+// the element's own box: size is a fraction of the shorter side of the stage
+function chatLayoutShape(rec){
+  const el = rec.it.el;
+  const px = Math.max(12, rec.size * Math.min(S.w, S.h) * 1.4);
+  const w = rec.kind === 'rect' ? px * 1.7 : px, h = px;
+  el.style.width  = w.toFixed(1) + 'px';
+  el.style.height = h.toFixed(1) + 'px';
+  el.style.borderRadius = rec.kind === 'circle' ? '50%' : '8%';
+  el.style.background = rec.colour;
+  el.style.boxShadow = '0 0 26px ' + rec.colour + ', 0 0 3px #000';
+  el.style.opacity = rec.colour === '#101010' ? '.65' : '.92';
+  rec.it.rw = w / 2; rec.it.rh = h / 2;
+}
+
+function chatAddItem(a){
+  const rec = { id: 's' + chat.nextId++,
+                kind: CHAT_SHAPES.includes(a.shape) ? a.shape : 'square',
+                colour: chatColour(a.colour),
+                size: clamp(+(a.size ?? .2) || .2, .04, .95),
+                attach: a.attach === 'right' ? 'R' : a.attach === 'left' ? 'L' : null };
+  const el = document.createElement('div');
+  el.className = 'samshape';
+  stageEl.appendChild(el);
+  const x = clamp((+(a.x ?? .5) || 0) * S.w, 0, S.w);
+  const y = clamp((+(a.y ?? .5) || 0) * S.h, 0, S.h);
+  const it = { el, name: 'SHAPE ' + rec.id.toUpperCase(), free: true, attach: rec.attach,
+               x, y, s: 1, rw: 20, rh: 20, hx: x, hy: y, hs: 1 };
+  rec.it = it;
+  chat.items.push(rec);
+  chatLayoutShape(rec);
+  applyHud(it);
+  hud.items.push(it);
+  if (rec.attach) chatAttach(rec);
+  return rec;
+}
+
+// which item does the command mean? "last"/"it" is the newest; an id is exact; a shape name is
+// the newest of that shape — so "make it green" and "the square" both land on what he just made
+function chatFind(target){
+  if (!chat.items.length) return null;
+  const t = String(target == null ? 'last' : target).trim().toLowerCase();
+  if (!t || t === 'last' || t === 'it' || t === 'that' || t === 'this' || t === 'newest')
+    return chat.items[chat.items.length - 1];
+  const m = t.match(/^(?:s|shape\s*|item\s*|#)?(\d+)$/);
+  if (m) return chat.items.find(r => r.id === 's' + m[1]) || null;
+  for (let i = chat.items.length - 1; i >= 0; i--)
+    if (chat.items[i].kind === t) return chat.items[i];
+  return chat.items[chat.items.length - 1];
+}
+
+function chatUpdate(a){
+  const rec = chatFind(a.target);
+  if (!rec) return false;
+  if (a.colour) rec.colour = chatColour(a.colour, rec.colour);
+  if (a.size != null) rec.size = clamp(+a.size || rec.size, .04, .95);
+  if (a.shape && CHAT_SHAPES.includes(a.shape)) rec.kind = a.shape;
+  if (a.attach !== undefined)
+    rec.attach = a.attach === 'right' ? 'R' : a.attach === 'left' ? 'L' : null;
+  rec.it.attach = rec.attach;
+  if (a.x != null) rec.it.x = clamp(+a.x * S.w, 0, S.w);
+  if (a.y != null) rec.it.y = clamp(+a.y * S.h, 0, S.h);
+  rec.it.hx = rec.it.x; rec.it.hy = rec.it.y;
+  chatLayoutShape(rec);
+  applyHud(rec.it);
+  if (rec.attach) chatAttach(rec);
+  return true;
+}
+
+function chatRemove(a){
+  const rec = chatFind(a.target);
+  if (!rec) return false;
+  const it = rec.it;
+  if (hud.grab && hud.grab.item === it) hud.grab = null;
+  if (hud.throw && hud.throw.item === it) hud.throw = null;
+  for (const [idx, h] of [...hud.holds]) if (h.item === it) hud.holds.delete(idx);
+  hud.glide.delete(it);
+  hud.items.splice(hud.items.indexOf(it), 1);
+  chat.items.splice(chat.items.indexOf(rec), 1);
+  it.el.remove();
+  return true;
+}
+
+// a shape that rides a palm: every frame it sits where that hand is
+function chatAttach(rec){
+  if (!rec.attach) return;
+  const hand = state.hands.filter(t => t.fresh)
+                           .find(t => isRightHand(t) === (rec.attach === 'R'));
+  if (!hand) return;
+  const p = palmPoint(hand);
+  rec.it.x = p.x; rec.it.y = p.y; rec.it.hx = p.x; rec.it.hy = p.y;
+  applyHud(rec.it);
+}
+function stepChatShapes(){
+  for (const rec of chat.items) if (rec.attach) chatAttach(rec);
+}
+
+function chatOpenApp(a){
+  const n = String(a.app || '').toLowerCase();
+  if (n.includes('fit')){ closeLib(); openFitter(); return true; }
+  if (n.includes('health')){ closeLib(); openHealthApp(); return true; }
+  if (n.includes('scan')){ closeLib(); openScanner(); return true; }
+  if (n.includes('lib')){ openLib({ x: S.w / 2, y: S.h / 2, w: S.w * .62, h: S.h * .52 }, performance.now()); return true; }
+  return false;
+}
+function chatCloseAll(){
+  if (lib.open) closeLib();
+  if (fitter.open) closeFitter();
+  if (happ.open) closeHealthApp();
+  if (ward.open) closeWard();
+  if (sched.open) toggleSched();
+  if (panel.open) togglePanel();
+  return true;
+}
+function chatSetting(a){
+  const want = String(a.name || '').trim().toLowerCase();
+  const r = ROWS.find(r => (r.name || '').toLowerCase() === want ||
+                           (r.label || '').toLowerCase() === want ||
+                           (r.name || '').toLowerCase().replace(/[^a-z]/g, '') === want.replace(/[^a-z]/g, ''));
+  if (!r || r.val || r.go) return false;
+  if (a.on == null || !!a.on !== !!r.get()) r.run();
+  refreshRows();
+  return true;
+}
+
+function chatRun(actions){
+  let allOk = true;
+  for (const a of actions || []){
+    const d = String(a.do || a.action || '').toLowerCase();
+    let ok = false;
+    if (d === 'open_app' || d === 'open' || d === 'app')             ok = chatOpenApp(a);
+    else if (d === 'add_item' || d === 'add' || d === 'create'){ chatAddItem(a); ok = true; }
+    else if (d === 'update_item' || d === 'update' || d === 'edit')  ok = chatUpdate(a);
+    else if (d === 'remove_item' || d === 'remove' || d === 'delete') ok = chatRemove(a);
+    else if (d === 'setting' || d === 'toggle')                      ok = chatSetting(a);
+    else if (d === 'reset'){ resetHud(); ok = true; }
+    else if (d === 'close')                                          ok = chatCloseAll();
+    if (!ok) allOk = false;
+  }
+  return allOk;
+}
+
+// what the brain is told about the glass: the apps, the switches, and every item on it
+function chatScene(){
+  return {
+    apps: LIB_APPS.map(a => a.item.name.replace(/ APP$/, '').toLowerCase()),
+    settings: ROWS.filter(r => !r.val && !r.go)
+                  .map(r => (r.label || r.name) + ':' + (r.get() ? 'on' : 'off')),
+    items: chat.items.map(r => ({ id: r.id, shape: r.kind, colour: r.colour,
+                                  size: +r.size.toFixed(2),
+                                  attach: r.attach === 'R' ? 'right' : r.attach === 'L' ? 'left' : null,
+                                  x: +(r.it.x / S.w).toFixed(2), y: +(r.it.y / S.h).toFixed(2) })),
+    last: chat.items.length ? chat.items[chat.items.length - 1].id : null,
+  };
+}
+
+function chatLog(role, text){
+  const d = document.createElement('div');
+  d.className = 'm ' + role;
+  d.textContent = (role === 'u' ? 'you · ' : role === 'a' ? 'sam · ' : '! ') + text;
+  chatLogEl.appendChild(d);
+  chatLogEl.scrollTop = chatLogEl.scrollHeight;
+  while (chatLogEl.children.length > 24) chatLogEl.removeChild(chatLogEl.firstChild);
+}
+
+function chatBusy(on){
+  chat.busy = on;
+  chatBtnLEl.textContent = on ? 'THINKING…' : 'TALK TO SAM';
+  chatBoxEl.classList.toggle('busy', on);
+}
+function chatOpen(open){
+  chat.open = open;
+  chatBoxEl.classList.toggle('open', open);
+  if (open){ voiceUnlock(); chatInEl.focus(); } else chatInEl.blur();
+}
+
+async function chatSend(){
+  const text = chatInEl.value.trim();
+  if (!text || chat.busy) return;
+  chatInEl.value = '';
+  chatLog('u', text);
+  chat.history.push({ role: 'user', content: text });
+  chat.history = chat.history.slice(-12);
+  chatBusy(true);
+  try{
+    if (!BRAIN_BASE) throw new Error('the chat only works on the local address (http://127.0.0.1:8000)');
+    const r = await fetch(BRAIN_BASE + '/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ history: chat.history, scene: chatScene() }),
+    });
+    const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    const say = String(j.say || '').trim();
+    const actions = Array.isArray(j.actions) ? j.actions : [];
+    chatRun(actions);
+    if (say){ chatLog('a', say); samSay(say, true); }        // he says it aloud and types it
+    chat.history.push({ role: 'assistant', content: JSON.stringify({ say, actions }) });
+    chat.history = chat.history.slice(-12);
+  }catch(err){
+    const msg = String(err && err.message || err);
+    chatLog('e', /Failed to fetch|NetworkError|load failed|ECONNREFUSED/i.test(msg)
+      ? 'brain is not running — start serve.command on the Mac'
+      : msg);
+  }
+  chatBusy(false);
+  chatInEl.focus();
+}
+
+chatBtnEl.addEventListener('click', () => chatOpen(!chat.open));
+chatInEl.addEventListener('keydown', e => {
+  e.stopPropagation();                    // typing is not a gesture: the glass's own keys never see it
+  if (e.key === 'Enter'){ e.preventDefault(); chatSend(); }
+  else if (e.key === 'Escape'){ e.preventDefault(); chatOpen(false); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && chat.open) chatOpen(false);
+});
 
 /* ---------- boot ---------- */
 window.addEventListener('resize', resize, { passive:true });

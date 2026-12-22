@@ -15,5 +15,10 @@ cd "$(dirname "$0")" || exit 1
 if [ -x voice/.venv/bin/python ]; then
   voice/.venv/bin/python voice/tts_server.py --warm &
 fi
+# v3.20: SAM's brain — the chat bar in the bottom-left corner talks to brain/sam_brain.py on
+# 127.0.0.1:8012, which holds SAM's own API key in brain/.env (gitignored, never on the page).
+if [ -f brain/sam_brain.py ]; then
+  python3 brain/sam_brain.py &
+fi
 open "http://127.0.0.1:8000/index.html"
 exec python3 scanner/server.py --port 8000

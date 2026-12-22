@@ -5,6 +5,7 @@ voice/.venv/
 # local data and secrets — never in the repo
 health/data/
 scanner/data/
+brain/.env
 *.pyc
 __pycache__/
 .DS_Store
