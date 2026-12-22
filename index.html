@@ -140,11 +140,17 @@
   #sam.voice .aperture{animation-duration:3.4s;opacity:calc(.78 + var(--vamp,0) * .22)}
   #samtext{position:absolute;left:calc(100% + 18px);top:50%;transform:translateY(-50%);
     display:flex;align-items:center;gap:6px;white-space:normal;
+    /* v4.6: width:max-content is what makes wrapping work at all — with width:auto this box is an
+       absolutely positioned child of the 84 px orb, so shrink-to-fit takes the negative available
+       width, falls back to min-content, and (with overflow-wrap:anywhere) the text stacks one
+       letter per line. width:max-content takes the line's own length, and max-width (set by
+       samFitText to the corridor) is what it wraps at. */
+    width:max-content;
     max-width:max(200px,calc(86vw - 100% - 18px));overflow-wrap:anywhere;
     line-height:1.3;text-align:left;
     font-size:clamp(18px,calc(var(--sw) * .024),26px);font-weight:300;letter-spacing:.03em;
     color:var(--ink);text-shadow:var(--ol),0 0 18px rgba(105,242,255,.55)}
-  #samcaret{width:2.5px;height:1.05em;border-radius:2px;background:var(--ink);
+  #samcaret{width:2.5px;height:1.05em;border-radius:2px;background:var(--ink);flex:none;
     box-shadow:0 0 8px rgba(105,242,255,.85);opacity:0}
   #sam.say #samcaret{opacity:1;animation:samBlink 900ms steps(1,end) infinite}
   /* v3.14: while the line deletes itself the caret stops blinking and simply rides back to him */
@@ -710,7 +716,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v4.5</span></div>
+  <div id="mark">SAM<span id="ver">v4.6</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -4295,30 +4301,19 @@ function voiceTick(){
 /* v3.14: the circle gives up half of his own line's width (plus the gap) on its right, so the
    circle and the words together stay centred as the line grows — and it eases there, so the
    slide never steps with a letter */
-// v4.5: a permanent barrier, read once from where the power button and the schedule button sit.
-// v3.22's viewport guess, and v3.26 / v3.27 measuring every element on the glass for every line
-// (the clock, the mark, the gear, the chat bar, cards, pins, shapes), are scrapped — the words
-// still landed on the buttons. The two buttons' own home boxes (hud.items, stage coordinates,
-// so both orientations work) are the wall: the nearest one left of SAM's home is the left edge,
-// the nearest one right of it the right edge, and his line wraps inside that corridor for good.
-// Nothing else on the glass moves it, and dragging a button does not move it either.
-// samCentre keeps the block inside the same corridor.
-const SAM_WALL_PAD = 14;            // breathing room before the button the line stops at
+// v4.6: two fixed borders, measured on the glass — 7 cm in from the left edge, 5.5 cm in from the
+// right edge. The glass is 28.7 cm wide (the same measure #clock's 8.7 % and SCHED_PULL use), so
+// px per cm is S.w / 28.7 and the corridor is the same in both orientations and at any size.
+// Everything that tried to derive the wall from the controls is gone: v3.22's viewport guess,
+// v3.26 / v3.27's per-line sweep of every element, and v4.5's read of the POWER / SCHEDULE boxes.
+// Nothing moves it now — not a button dragged, not a card opened. samFitText() hands the corridor
+// to #samtext's max-width, and samCentre() slides the circle so the block stays inside it.
+const GLASS_CM      = 28.7;         // the glass is 28.7 cm wide
+const SAM_WALL_L_CM = 7;            // left border: 7 cm in from the left edge
+const SAM_WALL_R_CM = 5.5;          // right border: 5.5 cm in from the right edge
 function samMeasureBarrier(){
-  let left = S.w * .05, right = S.w * .95;
-  const cx = samIt.x;
-  if (cx != null){
-    for (const it of hud.items){
-      if (it.name !== 'SCHEDULE' && it.name !== 'POWER') continue;
-      if (it.x == null || it.rw == null) continue;
-      const l = it.x - it.rw, r = it.x + it.rw;
-      if (l >= cx) right = Math.min(right, l - SAM_WALL_PAD);       // a button to his right
-      else         left  = Math.max(left,  r + SAM_WALL_PAD);       // a button to his left
-    }
-    // a corridor this narrow would wrap into a vertical column, so take the whole glass instead
-    if (right - left < 220){ left = S.w * .05; right = S.w * .95; }
-  }
-  samG.barrier = { left: left, right: right };
+  samG.barrier = { left:  S.w * (SAM_WALL_L_CM / GLASS_CM),
+                   right: S.w * (1 - SAM_WALL_R_CM / GLASS_CM) };
 }
 function samFitText(){
   if (!samG.barrier) samMeasureBarrier();
