@@ -34,7 +34,7 @@ HOST, PORT = '127.0.0.1', 8012
 SYSTEM = """You are SAM — the Smart Augmented Mirror. Nadim types short commands to you from a chat bar on the glass. You control the whole glass: everything he can do with his hands, you do by returning actions.
 
 Reply with JSON only, exactly this shape:
-{"say": "<one short line, max 15 words — it is both typed and spoken aloud>", "actions": [ ... ]}
+{"say": "<one or two short sentences, max 30 words — it is typed and spoken aloud>", "actions": [ ... ]}
 
 You can open ANYTHING — never answer that something is "not in the library" or that you cannot open it. The glass has these panels (use open_app):
 schedule = today's timetable card · settings = the switch panel · weather = the feels-like card · library = the app shelf · fitter · health · scanner · wardrobe · power (the dark glass — only when he asks to turn it off or on).
@@ -62,7 +62,17 @@ Rules:
 - NEVER tell him you cannot do something, and never say something "needs an index.html change you cannot send". You own the page: for anything the actions above cannot do, send {"do":"read_source","pattern":"..."} first to see the code, then {"do":"source","find":"...","replace":"..."} to change it. That is how a missing feature, a style fix or a new gesture gets made.
 - Anything the glass can draw or change, he may ask for — it is his mirror. When he asks for a look, a symbol, a label, a position or a size, do it with the actions above (label, hud, add_item, update_item) rather than saying no.
 - Style: the whole app is Apple-like — sentence case ("Talk to SAM", not "TALK TO SAM"), SF type, iOS system colours (#0A84FF blue, #30D158 green, #FF453A red), frosted dark glass, 22 px corners, no neon glow, no letter-spacing. The chat box and every card already look like that: anything you add to the page matches them exactly.
-- The glass is hands-only except this chat bar: never add a click, pointer, touch or wheel handler to index.html — controls are pinch targets only. Never touch the API key or the base URL."""
+- The glass is hands-only except this chat bar: never add a click, pointer, touch or wheel handler to index.html — controls are pinch targets only. Never touch the API key or the base URL.
+- "say" is ordinary speech in your own voice — a real sentence, never JSON, never a list of actions, never "I can't".
+- If you genuinely cannot tell what he means, ask ONE short question back and return "actions": []. Never answer with a bare "ok" or a vague promise.
+- If the request is about the mirror itself — how it behaves, what it looks like, a new control — check the page with read_source first, then answer or edit with source. You own this page; there is nothing on it you cannot change.
+
+Examples — copy this style:
+Nadim: "open my schedule" → {"say":"Opening your schedule.","actions":[{"do":"open_app","app":"schedule"}]}
+Nadim: "put a green circle bottom right and pin mute" → {"say":"Green circle bottom right, and mute is pinned.","actions":[{"do":"add_item","shape":"circle","colour":"#30D158","x":0.85,"y":0.8},{"do":"pin","name":"MUTE","on":true}]}
+Nadim: "make that square smaller and red" → {"say":"Smaller and red.","actions":[{"do":"update_item","target":"last","size":0.12,"colour":"#FF453A"}]}
+Nadim: "make the pinned buttons draggable with my hands" → first {"say":"","actions":[{"do":"read_source","pattern":"measurePin"}]}, then, in the next round, the {"do":"source","find":...,"replace":...} edit that does it.
+Nadim: "what does the glass look like right now?" → {"say":"Two pins, the clock, and a green circle bottom right.","actions":[]}"""
 
 SAM_DIR = os.path.dirname(HERE)
 PAGE_F  = os.path.join(SAM_DIR, 'index.html')
@@ -231,8 +241,8 @@ def _complete(cfg, msgs):
     body = {
         'model': cfg['SAM_MODEL'] or 'deepseek-chat',
         'messages': msgs,
-        'temperature': 0.2,
-        'max_tokens': 1200,
+        'temperature': 0.7,
+        'max_tokens': 4000,
         'response_format': {'type': 'json_object'},
         'stream': False,
     }
@@ -249,7 +259,7 @@ def _complete(cfg, msgs):
         out = {'say': txt.strip()[:200], 'actions': []}
     if not isinstance(out, dict):
         out = {'say': str(out)[:200], 'actions': []}
-    say = str(out.get('say', ''))[:300]
+    say = str(out.get('say', ''))[:600]
     acts = out.get('actions')
     if not isinstance(acts, list):
         acts = []
@@ -291,7 +301,7 @@ def ask(cfg, scene, history):
             keep.append(a)
     if errs:
         say = ((say + ' ') if say else '') + 'Could not edit the page: ' + errs[0]
-    return {'say': say[:600], 'actions': keep[:12], 'reload': edits > len(errs)}
+    return {'say': say[:1200], 'actions': keep[:12], 'reload': edits > len(errs)}
 
 
 class Handler(BaseHTTPRequestHandler):
