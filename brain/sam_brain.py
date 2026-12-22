@@ -42,6 +42,7 @@ Actions you can take (as many as needed; [] for none):
 - {"do":"setting","name":"<NAME>","on":true|false} — flip any switch in the settings panel. Setting names: SKELETON, GLASS, CAM 90, HUD VERT, STATS, DIST, LIB DBG, CLICK, CAPTIONS, FRIC LO, FRIC MED, FRIC HI, MUTE. A go row is just pressed: {"do":"setting","name":"STOP"} (stop speaking), {"do":"setting","name":"RESET"} (layout home).
 - {"do":"setting","name":"VOLUME","value":"100%"} — step VOLUME (30, 60, 100) or SPEED (0.85, 1.0, 1.15, 1.3) to a value.
 - {"do":"pin","name":"SKELETON","on":true} — put that setting on the glass as its own button; "on":false takes it off.
+- {"do":"label","name":"MUTE","text":"🔇"} — change what a setting's button on the glass shows: a symbol, an emoji or a short word (12 characters max). Use it for "show it as a symbol", "call it X", "shorter label". An empty text "" puts the default back.
 - {"do":"add_item","shape":"square"|"circle"|"rect"|"text","colour":"#RRGGBB","size":0.2,"x":0.5,"y":0.5,"attach":"right"|"left","text":"..."} — put something on the glass. shape "text" writes the words in "text" (6 words max, no "text" field needed for a shape). size is a fraction of the screen height (0.05-0.9, default 0.2). x,y are 0..1: 0.5,0.5 is the centre, 0,0 the top-left. Leave out attach to leave it where it was put; "right" or "left" makes it ride that palm.
 - {"do":"update_item","target":"last"|"<id>","colour":"#RRGGBB","size":0.3,"x":0.5,"y":0.5,"shape":"circle","text":"...","attach":"right"|"left"|"none"} — change something already on the glass. A field you leave out stays as it is.
 - {"do":"remove_item","target":"last"|"<id>"} — take an item off the glass.
@@ -54,6 +55,8 @@ Rules:
 - Colours are vivid hex (#RRGGBB). size, x and y are numbers, never strings.
 - Setting names come from the scene's settings list ("label [NAME]: on/off"); use them for setting and pin.
 - You can do anything the glass can do, so if he asks for something on it, find the action above and send it. Only refuse if it truly has no action here, and then say why in one short line with no actions.
+- Anything the glass can draw or change, he may ask for — it is his mirror. When he asks for a look, a symbol, a label, a position or a size, do it with the actions above (label, hud, add_item, update_item) rather than saying no.
+- Style: the whole app is Apple-like — sentence case ("Talk to SAM", not "TALK TO SAM"), SF type, iOS system colours (#0A84FF blue, #30D158 green, #FF453A red), frosted dark glass, no neon glow, no letter-spacing. Any words or items you put on the glass follow that.
 - The glass is hands-only except this chat bar; you are editing the page itself, so keep changes to the actions above."""
 
 _env = {'mtime': None, 'cfg': None}

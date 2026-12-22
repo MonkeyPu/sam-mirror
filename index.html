@@ -343,46 +343,48 @@
   }
   body.stats #stats{display:block}
 
-  /* v3.20: talking to SAM. The one place on the glass that takes a keyboard: a chat button in
-     the bottom-left corner, and the card it opens above it. Everything else stays hands-only. */
+  /* v3.22: talking to SAM. The one place on the glass that takes a keyboard: a chat button in
+     the bottom-left corner, and the card it opens above it. Everything else stays hands-only.
+     Apple style (v3.22): a dark frosted sheet, SF type, iOS system colours, sentence case —
+     no neon border, no glow, no letter-spacing — so it matches the pins and the panels. */
   #chatbtn{
     position:absolute;z-index:6;left:calc(var(--sw) * .087);
     bottom:calc(env(safe-area-inset-bottom) + 20px);
-    display:flex;align-items:center;gap:8px;padding:11px 16px 11px 13px;border-radius:999px;
-    background:rgba(0,0,0,.72);border:1.5px solid rgba(105,242,255,.85);color:var(--ink);
-    font:600 clamp(11px,calc(var(--sw) * .0135),14px)/1 var(--font);letter-spacing:.18em;
-    text-transform:uppercase;text-shadow:var(--ol);cursor:pointer;
-    box-shadow:0 0 0 3px rgba(0,0,0,.75),0 0 22px rgba(105,242,255,.25);
-    -webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);
+    display:flex;align-items:center;gap:9px;padding:11px 17px 11px 14px;border-radius:999px;
+    background:rgba(28,28,30,.72);border:1px solid rgba(255,255,255,.14);color:#fff;
+    font:600 clamp(12px,calc(var(--sw) * .014),15px)/1 var(--font);letter-spacing:0;
+    text-transform:none;cursor:pointer;
+    box-shadow:0 6px 22px rgba(0,0,0,.45);
+    -webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
     -webkit-appearance:none;appearance:none;
   }
-  #chatbtn::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--ink);
-    box-shadow:0 0 10px rgba(105,242,255,.9)}
+  #chatbtn::before{content:'';width:8px;height:8px;border-radius:50%;background:#30D158}
   #chatbox{
     position:absolute;z-index:6;left:calc(var(--sw) * .087);
     bottom:calc(env(safe-area-inset-bottom) + 72px);
-    width:min(440px,calc(var(--sw) * .74));display:none;padding:12px 14px 13px;border-radius:20px;
-    background:rgba(0,0,0,.88);border:1.5px solid rgba(105,242,255,.85);
-    box-shadow:0 0 0 3px rgba(0,0,0,.8),0 0 28px rgba(105,242,255,.25),inset 0 0 22px rgba(105,242,255,.05);
-    -webkit-backdrop-filter:blur(8px) saturate(1.2);backdrop-filter:blur(8px) saturate(1.2);
+    width:min(440px,calc(var(--sw) * .74));display:none;padding:14px 14px 13px;border-radius:22px;
+    background:rgba(28,28,30,.78);border:1px solid rgba(255,255,255,.12);
+    box-shadow:0 18px 50px rgba(0,0,0,.55);
+    -webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);
   }
   #chatbox.open{display:block}
-  #chatlog{max-height:32vh;overflow:auto;display:flex;flex-direction:column;gap:7px;margin-bottom:11px}
+  #chatlog{max-height:32vh;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:11px}
   #chatlog:empty{display:none}
-  #chatlog .m{font-size:clamp(12px,calc(var(--sw) * .0135),15px);line-height:1.35;letter-spacing:.01em;
+  #chatlog .m{font-size:clamp(12px,calc(var(--sw) * .0135),15px);line-height:1.38;letter-spacing:0;
     -webkit-user-select:text;user-select:text}
-  #chatlog .m.u{color:#fff;opacity:.92}
-  #chatlog .m.a{color:var(--ink);text-shadow:0 0 14px rgba(105,242,255,.35)}
-  #chatlog .m.e{color:#FF7A8A}
+  #chatlog .m.u{color:#0A84FF}
+  #chatlog .m.a{color:#fff}
+  #chatlog .m.e{color:#FF453A}
   #chatin{
-    width:100%;background:rgba(105,242,255,.07);border:1.5px solid rgba(105,242,255,.55);
-    border-radius:13px;color:#fff;font:500 clamp(13px,calc(var(--sw) * .015),17px)/1.3 var(--font);
+    width:100%;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.10);
+    border-radius:14px;color:#fff;font:500 clamp(13px,calc(var(--sw) * .015),17px)/1.3 var(--font);
     padding:11px 13px;outline:none;-webkit-user-select:text;user-select:text;
-    -webkit-appearance:none;appearance:none;
+    -webkit-appearance:none;appearance:none;transition:border-color .18s ease;
   }
-  #chatin::placeholder{color:rgba(105,242,255,.55)}
+  #chatin:focus{border-color:#0A84FF}
+  #chatin::placeholder{color:rgba(235,235,245,.45)}
   #chatbox.busy #chatin{opacity:.45}
-  #chatbox.busy #chatlog::after{content:'…';color:var(--ink);opacity:.6}
+  #chatbox.busy #chatlog::after{content:'…';color:rgba(235,235,245,.6)}
 
   /* what SAM puts on the glass when Nadim talks to him: an ordinary HUD element, so a pinch
      still drags, throws and sizes it like every other one */
@@ -596,6 +598,8 @@
   }
   #stage .pin.on{background:rgba(10,132,255,.88);border-color:rgba(255,255,255,.28);
     box-shadow:0 4px 20px rgba(10,132,255,.5),inset 0 .5px 0 rgba(255,255,255,.2)}
+  /* v3.23: a pin showing a symbol instead of a word gets the symbol at full size */
+  #stage .pin.sym{font-size:19px;letter-spacing:0;padding:0 14px}
 
   #stats{font-size:11px;font-weight:500;letter-spacing:-.01em;text-transform:none;color:var(--label2);
     text-shadow:0 1px 3px rgba(0,0,0,.5)}
@@ -704,7 +708,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v3.21</span></div>
+  <div id="mark">SAM<span id="ver">v3.23</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -824,7 +828,7 @@
   </div>
   <div id="panel"><div class="ph">SETTINGS</div><div class="plist" id="plist"></div></div>
   <div id="stats"></div>
-  <button id="chatbtn" type="button"><span id="chatbtnl">TALK TO SAM</span></button>
+  <button id="chatbtn" type="button"><span id="chatbtnl">Talk to SAM</span></button>
   <div id="chatbox">
     <div id="chatlog"></div>
     <input id="chatin" type="text" placeholder="tell SAM what to do…" autocomplete="off"
@@ -991,7 +995,9 @@ const ROWS = [
   { sec:'Friction', name:'FRIC HI', label:'High', fric:true, get: () => state.fric === 'HIGH', run(){ setFriction('HIGH'); } },
   // v3.16: the voice — Kokoro TTS on this Mac (voice/tts_server.py, loopback only). MUTE is a
   // switch, VOLUME and SPEED step through fixed values on every press, STOP cuts him off.
-  { sec:'Voice', name:'MUTE', label:'Mute voice', get: () => voice.muted, run(){
+  // v3.22: a row may carry a glyph — its pin then shows the symbol instead of its name
+  { sec:'Voice', name:'MUTE', label:'Mute voice', glyph: () => voice.muted ? '🔇' : '🔊',
+    get: () => voice.muted, run(){
       voice.muted = !voice.muted;
       if (voice.muted) voiceStop(); else voiceApplyGain();
       actionFlash(voice.muted ? 'VOICE MUTED' : 'VOICE ON');
@@ -1104,6 +1110,12 @@ for (const r of ROWS){
   r.press = hand => { r.run(hand); refreshRows(); };
 }
 
+// v3.23: what a pin shows — a label he asked for, else its own glyph, else its name (+ value)
+function pinTextOf(r){
+  const t = r.pinText != null ? r.pinText : (r.glyph ? r.glyph() : (r.val ? r.name + ' ' + r.val() : r.name));
+  return { text: t, sym: !/[a-z0-9]/i.test(t) };
+}
+
 function refreshRows(){
   for (const r of ROWS){
     r.el.classList.toggle('on', r.val ? false : !!r.get());
@@ -1116,7 +1128,9 @@ function refreshRows(){
   for (const it of PINS){
     const r = it.row;
     it.el.classList.toggle('on', r.val ? false : !!r.get());
-    it.el.textContent = r.val ? r.name + ' ' + r.val() : r.name;
+    const pt = pinTextOf(r);
+    it.el.textContent = pt.text;
+    it.el.classList.toggle('sym', pt.sym);
     const b = boxOf(it.el), s = it.s || 1;
     it.rw = Math.max(20, b.width  / (2 * s));
     it.rh = Math.max(10, b.height / (2 * s));
@@ -1150,7 +1164,9 @@ function pinAdd(r){
   if (r.pinIt) return;
   const el = document.createElement('div');
   el.className = 'pin';
-  el.textContent = r.name;
+  const p0 = pinTextOf(r);
+  el.textContent = p0.text;
+  el.classList.toggle('sym', p0.sym);
   stageEl.appendChild(el);
   const it = { el, row: r, name: 'PIN ' + r.name, scalable: false, draggable: false,
                press(){ r.run(); refreshRows(); } };
@@ -4556,6 +4572,18 @@ function chatPin(a){
   return true;
 }
 
+// v3.23: full customisation — any setting's pin can show what Nadim wants: a symbol, an emoji,
+// a shorter word. An empty text puts the default back.
+function chatLabel(a){
+  const r = chatRow(a.name ?? a.target);
+  if (!r) return false;
+  const raw = a.text ?? a.label ?? a.value;
+  const t = raw == null ? '' : String(raw).trim().slice(0, 12);
+  r.pinText = t || null;
+  refreshRows();
+  return true;
+}
+
 // v3.21: move or resize a HUD element by name — the drag and size a pinch does
 const CHAT_HUD = { clock:'CLOCK', sam:'SAM', watermark:'WATERMARK', mark:'WATERMARK',
   settings:'SETTINGS', gear:'SETTINGS', power:'POWER', schedule:'SCHEDULE', sched:'SCHEDULE',
@@ -4588,6 +4616,8 @@ function chatRun(actions){
       ok = chatRow(a.name ?? a.target) ? chatSetting(a) : (chatPanel(a) || chatSetting(a));
     else if (d === 'hud' || d === 'move' || d === 'move_hud' || d === 'resize') ok = chatHud(a);
     else if (d === 'pin' || d === 'unpin')                           ok = chatPin(a);
+    else if (d === 'label' || d === 'relabel' || d === 'rename' || d === 'customize' || d === 'customise')
+                                                                     ok = chatLabel(a);
     else if (d === 'reset'){ resetHud(); ok = true; }
     else if (d === 'close'){
       ok = (a.panel ?? a.app ?? a.name) ? chatPanel({ ...a, do:'close', open:false }) : chatCloseAll();
@@ -4609,7 +4639,7 @@ function chatScene(){
     },
     settings: ROWS.map(r => (r.label || r.name) + ' [' + r.name + ']: ' +
                 (r.go ? 'button' : r.val ? r.val() : (r.get() ? 'on' : 'off'))),
-    pins: PINS.map(p => p.row.name),
+    pins: PINS.map(p => p.row.name + (p.row.pinText != null ? ' shows "' + p.row.pinText + '"' : '')),
     hud: hud.items.filter(it => !it.free && !it.row)
                    .map(it => ({ name: it.name.toLowerCase(), size: +(it.s || 1).toFixed(2),
                                  x: +(it.x / S.w).toFixed(2), y: +(it.y / S.h).toFixed(2) })),
@@ -4633,7 +4663,7 @@ function chatLog(role, text){
 
 function chatBusy(on){
   chat.busy = on;
-  chatBtnLEl.textContent = on ? 'THINKING…' : 'TALK TO SAM';
+  chatBtnLEl.textContent = on ? 'Thinking…' : 'Talk to SAM';
   chatBoxEl.classList.toggle('busy', on);
 }
 function chatOpen(open){
