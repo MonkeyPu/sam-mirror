@@ -21,7 +21,9 @@ The brain re-reads `.env` whenever it changes, so a pasted key works on the next
 `{"say": "<one line>", "actions": [...], "ms": N}` or `{"error": "..."}`.
 
 The model (DeepSeek, JSON mode) gets a short system prompt with the action schema, the top of
-`~/Desktop/The Chest/projects/sam/SAM State.md` (cached by mtime, ~1.8 kB) and the live scene
+`~/Desktop/The Chest/projects/sam/SAM State.md` (cached by mtime, ~1.8 kB), his own memory
+(`~/Desktop/The Chest/projects/sam/SAM Memory.md`, same cache, newest lines if it grows past
+~2600 chars) and the live scene
 the page sends: apps, which cards are open, every settings row with its NAME and value, the
 pins, the HUD elements and every item on the glass with its id. The page
 runs the actions — `index.html`, section "talking to SAM".
@@ -42,6 +44,7 @@ runs the actions — `index.html`, section "talking to SAM".
     {"do":"close"}
     {"do":"read_source","pattern":"<text in index.html>"}    # brain only: greps the page, one round
     {"do":"source","find":"<exact text>","replace":"<new>"}  # brain only: edits index.html, page reloads
+    {"do":"remember","text":"<one fact>"}                     # brain only: appends a dated line to SAM Memory.md
 
 `x`,`y` are 0..1 across the stage (0.5,0.5 = centre); `size` is a fraction of the screen height.
 A `text` item puts words on the glass; every other action is something the hands can do too.

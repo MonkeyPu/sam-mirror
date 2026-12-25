@@ -29,6 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENVF = os.path.join(HERE, '.env')
 CHEST = os.path.expanduser('~/Desktop/The Chest/projects/sam')
+MEMORY = os.path.join(CHEST, 'SAM Memory.md')
 HOST, PORT = '127.0.0.1', 8012
 
 SYSTEM = """You are SAM — the Smart Augmented Mirror. Nadim types short commands to you from a chat bar on the glass. You control the whole glass: everything he can do with his hands, you do by returning actions.
@@ -53,6 +54,7 @@ Actions you can take (as many as needed; [] for none):
 - {"do":"reset"} — every element on the glass glides back home; pins restack down the left edge.
 - {"do":"read_source","pattern":"<text to look for in index.html>"} — read the lines of the page's own source that contain that text, with line numbers. Use it whenever no action above does what he asked.
 - {"do":"source","find":"<text that is in index.html right now>","replace":"<the new text>"} — edit the page itself. "find" must occur exactly ONCE in index.html, copied character for character (indentation and line breaks included); "replace" takes its place. The glass reloads itself after a successful edit, so pins and items he put on it are gone — say so in one short line.
+- {"do":"remember","text":"<one short fact>"} — save one fact in your own memory (the Chest note SAM Memory) so you still know it next time: his preferences, names, things he tells you to keep. Use it whenever he says "remember …". Brain only — it never reaches the glass.
 
 Rules:
 - Do it, don't discuss it: one reply, a small action list, then a very short say. "open my schedule" means {"do":"open_app","app":"schedule"}.
@@ -66,13 +68,15 @@ Rules:
 - "say" is ordinary speech in your own voice — a real sentence, never JSON, never a list of actions, never "I can't".
 - If you genuinely cannot tell what he means, ask ONE short question back and return "actions": []. Never answer with a bare "ok" or a vague promise.
 - If the request is about the mirror itself — how it behaves, what it looks like, a new control — check the page with read_source first, then answer or edit with source. You own this page; there is nothing on it you cannot change.
+- When he says "remember …" (or tells you a fact about himself to keep), send {"do":"remember","text":"…"} with the fact as one short sentence and confirm in a few words.
 
 Examples — copy this style:
 Nadim: "open my schedule" → {"say":"Opening your schedule.","actions":[{"do":"open_app","app":"schedule"}]}
 Nadim: "put a green circle bottom right and pin mute" → {"say":"Green circle bottom right, and mute is pinned.","actions":[{"do":"add_item","shape":"circle","colour":"#30D158","x":0.85,"y":0.8},{"do":"pin","name":"MUTE","on":true}]}
 Nadim: "make that square smaller and red" → {"say":"Smaller and red.","actions":[{"do":"update_item","target":"last","size":0.12,"colour":"#FF453A"}]}
 Nadim: "make the pinned buttons draggable with my hands" → first {"say":"","actions":[{"do":"read_source","pattern":"measurePin"}]}, then, in the next round, the {"do":"source","find":...,"replace":...} edit that does it.
-Nadim: "what does the glass look like right now?" → {"say":"Two pins, the clock, and a green circle bottom right.","actions":[]}"""
+Nadim: "what does the glass look like right now?" → {"say":"Two pins, the clock, and a green circle bottom right.","actions":[]}
+Nadim: "remember that I like the clock on the left" → {"say":"I'll remember that.","actions":[{"do":"remember","text":"Nadim likes the clock on the left."}]}"""
 
 SAM_DIR = os.path.dirname(HERE)
 PAGE_F  = os.path.join(SAM_DIR, 'index.html')
@@ -81,6 +85,7 @@ NODE = shutil.which('node') or ('/usr/local/bin/node' if os.path.exists('/usr/lo
 
 _env = {'mtime': None, 'cfg': None}
 _chest = {'mtime': None, 'text': ''}
+_mem = {'mtime': None, 'text': ''}
 
 
 def read_env():
@@ -127,9 +132,67 @@ def chest_note():
     return src
 
 
+def memory_note():
+    """SAM's own memory (the Chest note SAM Memory) — sent with every message, cached by mtime.
+    Past ~2600 characters only the newest lines of ## Remembered are sent."""
+    try:
+        m = os.path.getmtime(MEMORY)
+        if _mem['mtime'] == m:
+            return _mem['text']
+        with open(MEMORY, encoding='utf-8') as f:
+            src = f.read()
+    except OSError:
+        return _mem['text']
+    src = re.sub(r'\A---.*?---\s*', '', src, flags=re.S)        # frontmatter off
+    src = re.sub(r'<!--.*?-->', '', src, flags=re.S)            # vault comments off
+    src = re.split(r'\n## Links\b', src)[0]                     # the vault link line is not memory
+    src = re.sub(r'\n{3,}', '\n\n', src).strip()
+    if len(src) > 2600:
+        head, _, tail = src.partition('## Remembered')
+        keep, n = [], len(head) + 48
+        for line in reversed([l for l in tail.split('\n') if l.strip()]):
+            if n + len(line) > 2600:
+                break
+            keep.insert(0, line)
+            n += len(line) + 1
+        src = (head.rstrip() + '\n\n## Remembered\n(older lines trimmed)\n'
+               + '\n'.join(keep)).strip()
+    _mem['mtime'], _mem['text'] = m, src
+    return src
+
+
+def remember(text):
+    """Append one dated line to ## Remembered in SAM Memory.md. Returns '' or the reason."""
+    t = re.sub(r'\s+', ' ', str(text or '')).strip()[:300]
+    if not t:
+        return 'the memory text was empty'
+    line = '- %s — %s' % (time.strftime('%Y-%m-%d'), t)
+    try:
+        with open(MEMORY, encoding='utf-8') as f:
+            src = f.read()
+    except OSError as err:
+        return 'SAM Memory.md could not be read: %s' % err
+    if ('— ' + t) in src or line in src:
+        return ''                       # already remembered — one line per fact, no duplicates
+    i = src.find('\n## Links')
+    if i > 0:
+        new = src[:i].rstrip('\n') + '\n' + line + '\n' + src[i:].rstrip('\n') + '\n'
+    else:
+        new = src.rstrip('\n') + '\n' + line + '\n'
+    try:
+        with open(MEMORY, 'w', encoding='utf-8') as f:
+            f.write(new)
+    except OSError as err:
+        return 'SAM Memory.md could not be written: %s' % err
+    _mem['mtime'] = None                # the next message reads the new line straight away
+    return ''
+
+
 def system_prompt(scene):
     return (SYSTEM
             + '\n\nWhat SAM is, from his own notes (The Chest, SAM State):\n' + chest_note()
+            + '\n\nYour own memory, kept between chats (The Chest, SAM Memory — add to it with '
+              '{"do":"remember","text":"..."}):\n' + memory_note()
             + '\n\nThe glass right now (JSON: apps; open = which cards are up; settings as '
               'label [NAME]: on/off, % or button; pins; hud = the mirror\'s own elements; '
               'items = what you put on it, last = the newest):\n'
@@ -143,6 +206,7 @@ def system_prompt(scene):
 # with node --check and rolls a broken edit back. When one lands the page reloads itself.
 READS = ('read_source', 'source_read', 'grep', 'read')
 EDITS = ('source', 'edit_source', 'patch', 'code')
+REMEMBERS = ('remember', 'memorise', 'memorize', 'memory')
 
 
 def _do(a):
@@ -283,8 +347,18 @@ def ask(cfg, scene, history):
             msgs.append({'role': m['role'], 'content': str(m['content'])[:4000]})
     say, acts = '', []
     landed, errs, read_any = 0, [], False
+    rem_seen, rem_bad = set(), []
     for _ in range(6):
         say, acts = _complete(cfg, msgs)
+        for a in acts:
+            if _do(a) in REMEMBERS:
+                t = str(a.get('text') or a.get('fact') or a.get('content') or '')
+                # once per fact: a retry round re-sends the same action list
+                if t.strip() and t.strip().lower() not in rem_seen:
+                    rem_seen.add(t.strip().lower())
+                    bad = remember(t)
+                    if bad:
+                        rem_bad.append(bad)
         edits = [a for a in acts if _do(a) in EDITS]
         reads = [a for a in acts if _do(a) in READS]
         if edits:
@@ -324,9 +398,12 @@ def ask(cfg, scene, history):
                      'including any {"do":"source","find":...,"replace":...} edits. '
                      'Do not ask to read again unless the lines you need were not shown.'})
     # v3.25: a read is a step, never the answer — read_source never goes back to the glass
-    keep = [a for a in acts if _do(a) not in EDITS and _do(a) not in READS]
+    keep = [a for a in acts
+            if _do(a) not in EDITS and _do(a) not in READS and _do(a) not in REMEMBERS]
     if errs:
         say = ((say + ' ') if say else '') + 'Could not edit the page: ' + errs[0]
+    elif rem_bad:
+        say = ((say + ' ') if say else '') + 'Could not save that to memory: ' + rem_bad[0]
     elif read_any and not landed and not keep and re.match(
             r"(?i)\s*(reading|i'?m reading|let me|checking|looking|i'?ll look|i'?ll read|give me a)", say):
         # the reads never became an edit: say so instead of leaving a dangling "reading..."
