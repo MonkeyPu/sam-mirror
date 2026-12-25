@@ -440,7 +440,7 @@
   html,body{font-family:var(--font);-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
 
   /* the clock reads like a lock screen: white, tight, sitting on a soft shadow */
-  #clock{color:#FFD60A;font-weight:600;letter-spacing:-.04em;line-height:.92;
+  #clock{color:#fff;font-weight:600;letter-spacing:-.04em;line-height:.92;
     text-shadow:0 1px 2px rgba(0,0,0,.45),0 6px 30px rgba(0,0,0,.55)}
   #clock .d{font-size:clamp(12px,calc(var(--sw) * .016),17px);font-weight:500;letter-spacing:-.01em;
     text-transform:none;color:var(--label2);margin-top:8px;opacity:1;text-shadow:0 1px 2px rgba(0,0,0,.5);
@@ -716,7 +716,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v4.7</span></div>
+  <div id="mark">SAM<span id="ver">v4.9</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -2651,6 +2651,7 @@ function hudTargets(){
     out.push({ x: r.left + r.width / 2, y: r.top + r.height / 2,
                rw: Math.max(12, r.width / 2), rh: Math.max(10, r.height / 2), item: wthrItem });
   }
+  out.unshift(...plugTargets());
   const ck = hud.items.find(it => it.name === 'CLOCK');
   if (ck && ck.x != null)
     out.push({ x: ck.x, y: ck.y, rw: ck.rw * ck.s, rh: ck.rh * ck.s, item: ck });
@@ -3708,6 +3709,7 @@ function tick(now){
   followSchedBtn();               // the timetable card keeps up with its button
   stepAwake(now);                 // v3.12: 30 min with nobody in front of the glass and it powers off
   stepSam(now);                   // v3.12: SAM's line types out a character at a time
+  plugTick(now);
   voiceTick();                    // v3.16: … and the orb breathes with the voice while it plays
   stepSamAway();                  // v3.13: the orb steps aside while the Scanner is open
   stepChatShapes();               // v3.20: shapes SAM attached to a palm follow it
@@ -4188,6 +4190,7 @@ function powerOn(byGesture){
 }
 
 function samSay(msg, speak){
+  if (speak) ear.said = earNorm(msg);
   samG.msg = msg; samG.n = 0; samG.t0 = performance.now(); samG.phase = 'type'; samG.on = true;
   samFitText();
   samTypeEl.textContent = '';
@@ -4671,7 +4674,8 @@ function chatRun(actions){
     else if (d === 'pin' || d === 'unpin')                           ok = chatPin(a);
     else if (d === 'label' || d === 'relabel' || d === 'rename' || d === 'customize' || d === 'customise')
                                                                      ok = chatLabel(a);
-    else if (d === 'source' || d === 'read_source' || d === 'edit_source' || d === 'code')
+    else if (d === 'css' || d === 'css_reset' || d === 'plugin' || d === 'remove_plugin' || d === 'read_plugin' ||
+             d === 'source' || d === 'read_source' || d === 'edit_source' || d === 'code')
                                                                      ok = true;   // v3.24: the brain edits index.html itself — the page only reloads
     else if (d === 'reset'){ resetHud(); ok = true; }
     else if (d === 'close'){
@@ -4738,6 +4742,143 @@ function chatQuick(text){
   return null;
 }
 
+/* v4.8: live changes — CSS and plugins/ load into the running page, no reload */
+const livePlug = new Map();                 // name -> { off: [cleanups], frames: [], buttons: [] }
+function plugOff(name){
+  const p = livePlug.get(name);
+  if (!p) return;
+  livePlug.delete(name);
+  for (const f of p.off){ try { f(); } catch (e) { console.warn(e); } }
+}
+function plugFail(name, e){ plugOff(name); chatLog('e', 'plugin ' + name + ' switched off: ' + (e && e.message || e)); }
+function plugApi(name, p){
+  const guard = fn => (...a) => { try { fn(...a); } catch (e) { plugFail(name, e); } };
+  return {
+    say: t => { chatLog('a', t); samSay(String(t), true); },
+    run: chatRun,
+    onFrame: fn => p.frames.push(guard(fn)),
+    card({ title = '', x = .5, y = .5 } = {}){
+      const el = document.createElement('div');
+      el.style.cssText = `position:absolute;left:${x * 100}%;top:${y * 100}%;transform:translate(-50%,-50%);min-width:220px;padding:18px;border-radius:22px;background:rgba(28,28,30,.72);backdrop-filter:blur(30px);color:#fff;font:17px -apple-system,sans-serif;z-index:5`;
+      el.className = 'plug plug-' + name;
+      const head = document.createElement('div'); head.textContent = title; head.style.fontWeight = '600';
+      const body = document.createElement('div');
+      el.append(head, body); stageEl.appendChild(el);
+      const remove = () => { el.remove(); p.buttons = p.buttons.filter(b => !el.contains(b.el)); };
+      p.off.push(remove);
+      return { el, body, remove, button(label, fn){
+        const b = document.createElement('div');
+        b.textContent = label;
+        b.style.cssText = 'margin-top:10px;padding:14px 20px;border-radius:14px;background:#0A84FF;text-align:center';
+        el.appendChild(b);
+        p.buttons.push({ el: b, draggable: false, press: guard(fn) });
+        return b;
+      } };
+    },
+  };
+}
+function plugTargets(){
+  const out = [];
+  for (const p of livePlug.values()) for (const b of p.buttons){
+    const r = boxOf(b.el);
+    out.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, rw: r.width / 2, rh: r.height / 2, item: b });
+  }
+  return out;
+}
+function plugTick(now){ for (const p of [...livePlug.values()]) for (const f of p.frames) f(now); }
+async function loadLive(){
+  let link = document.getElementById('livecss');
+  if (!link){ link = document.createElement('link'); link.id = 'livecss'; link.rel = 'stylesheet'; document.head.appendChild(link); }
+  link.href = './plugins/custom.css?t=' + Date.now();
+  let list;
+  try { const r = await fetch('./plugins/index.json', { cache:'no-store' }); if (!r.ok) return; list = (await r.json()).plugins; }
+  catch (_) { return; }
+  for (const name of [...livePlug.keys()]) plugOff(name);
+  for (const name of list){
+    const p = { off: [], frames: [], buttons: [] };
+    try {
+      const mod = await import(`./plugins/${name}.js?t=${Date.now()}`);
+      livePlug.set(name, p);
+      const off = mod.default(plugApi(name, p));
+      if (typeof off === 'function') p.off.unshift(off);
+    } catch (e) { livePlug.set(name, p); plugFail(name, e); }
+  }
+}
+// a core edit still needs a reload: let him finish talking, and carry his items across
+function reloadWhenQuiet(){
+  const t0 = performance.now();
+  const id = setInterval(() => {
+    const t = performance.now() - t0;
+    if (t < 2500 || ((voice.playing || samG.phase === 'type') && t < 30000)) return;
+    clearInterval(id);
+    try { sessionStorage.setItem('sam.items', JSON.stringify(chat.items.map(r => ({ shape: r.kind, colour: r.colour,
+      text: r.kind === 'text' ? r.text : undefined, size: r.size, x: r.it.x / S.w, y: r.it.y / S.h,
+      attach: r.attach === 'R' ? 'right' : r.attach === 'L' ? 'left' : null })))); } catch (_) {}
+    location.reload();
+  }, 250);
+}
+setTimeout(() => {
+  try { for (const a of JSON.parse(sessionStorage.getItem('sam.items') || '[]')) chatAddItem(a);
+        sessionStorage.removeItem('sam.items'); } catch (e) { console.warn(e); }
+  loadLive();
+}, 600);
+
+/* v4.9: the microphone — "SAM, ..." wakes him, then follow-ups need no name for a while */
+const EAR_WINDOW = 12000;                    // ms of follow-up after the last command or reply
+const WAKE = /^(?:(?:hey|ok|okay|yo)[\s,]+)?(?:sam|sem|psalm)\b[\s,.!?:]*/i;
+const ear = { rec: null, on: true, until: 0, queue: [], said: '', quiet: 0 };
+try { ear.on = localStorage.getItem('sam.mic') !== 'off'; } catch (_) {}
+const earNorm = s => String(s).toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+function earSet(on){
+  ear.on = on;
+  try { localStorage.setItem('sam.mic', on ? 'on' : 'off'); } catch (_) {}
+  if (on) earStart(); else { ear.until = 0; ear.queue = []; if (ear.rec) ear.rec.abort(); }
+}
+function earHear(raw){
+  let text = raw.trim();
+  const named = WAKE.test(text), now = performance.now();
+  // his own voice coming back through the mic is never a command
+  if (!named && (voice.playing || (now - ear.quiet < 4000 && ear.said.includes(earNorm(text))))) return;
+  if (!named && now > ear.until) return;
+  text = text.replace(WAKE, '').replace(/[.!?]+$/, '').trim();
+  ear.until = now + EAR_WINDOW;
+  if (!text){ samSay('Yes?', true); return; }
+  if (/^(thanks|thank you|that'?s all|goodbye|never ?mind)$/i.test(text)){ ear.until = 0; samSay('Sure.', true); return; }
+  if (/^stop listening$/i.test(text)){ earSet(false); samSay('Microphone off. Type mic on to bring me back.', true); return; }
+  if (/^stop( talking)?$/i.test(text)){ chatRun([{ do:'setting', name:'STOP' }]); return; }
+  ear.queue.push(text);
+}
+function earStart(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR){ chatLog('e', 'this browser has no speech recognition: use Chrome or Safari'); return; }
+  if (ear.rec || !ear.on) return;
+  const r = ear.rec = new SR();
+  r.lang = 'en-US'; r.continuous = true; r.interimResults = false;
+  r.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++)
+    if (e.results[i].isFinal) earHear(e.results[i][0].transcript); };
+  r.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
+      ear.on = false; chatLog('e', 'microphone blocked: allow it for this page, then type mic on');
+    }
+  };
+  r.onend = () => { ear.rec = null; if (ear.on) setTimeout(earStart, 300); };   // browsers stop it often
+  try { r.start(); } catch (_) { ear.rec = null; setTimeout(earStart, 1000); }
+}
+setInterval(() => {
+  const now = performance.now();
+  if (voice.playing){ ear.quiet = now; }
+  const awake = now < ear.until;
+  if (awake && (voice.playing || chat.busy)) ear.until = now + EAR_WINDOW;
+  if (!chat.busy) chatBtnLEl.textContent = awake ? 'Listening…' : 'Talk to SAM';
+  if (ear.queue.length && !chat.busy){       // commands said while he thinks wait their turn
+    const typed = chatInEl.value;
+    chatInEl.value = ear.queue.shift();
+    chatSend();
+    chatInEl.value = typed;
+  }
+}, 200);
+setTimeout(earStart, 800);
+
 async function chatSend(){
   const text = chatInEl.value.trim();
   if (!text || chat.busy) return;
@@ -4745,6 +4886,8 @@ async function chatSend(){
   chatLog('u', text);
   chat.history.push({ role: 'user', content: text });
   chat.history = chat.history.slice(-12);
+  const mic = text.match(/^mic (on|off)$/i);
+  if (mic){ earSet(mic[1].toLowerCase() === 'on'); chatLog('a', 'Microphone ' + mic[1] + '.'); return; }
   const quick = chatQuick(text);           // plain commands never wait for the model
   if (quick){ chatRun([quick[0]]); chatLog('a', quick[1]); samSay(quick[1], quick[0].name !== 'STOP'); return; }
   chatBusy(true);
@@ -4776,7 +4919,8 @@ async function chatSend(){
     chatRun(actions);
     if (say){ chatLog('a', say); if (say !== early) samSay(say, true); }        // he says it aloud and types it
     // v3.24: the brain edited index.html itself — reload so the glass he is looking at is the new page
-    if (j.reload) setTimeout(() => location.reload(), 1800);
+    if (j.reload) reloadWhenQuiet();
+    else if (j.live) loadLive();
     chat.history.push({ role: 'assistant', content: JSON.stringify({ say, actions }) });
     chat.history = chat.history.slice(-12);
   }catch(err){
