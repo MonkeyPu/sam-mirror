@@ -716,7 +716,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v4.6</span></div>
+  <div id="mark">SAM<span id="ver">v4.7</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -4728,6 +4728,16 @@ function chatOpen(open){
   if (open){ voiceUnlock(); chatInEl.focus(); } else chatInEl.blur();
 }
 
+function chatQuick(text){
+  const t = text.toLowerCase().replace(/[.!]+$/, '').trim();
+  let m = t.match(/^(open|show|close)(?: my| the)? (schedule|settings|weather|library|fitter|health|scanner|wardrobe)$/);
+  if (m) return [{ do:'open_app', app:m[2], open:m[1] !== 'close' }, (m[1] === 'close' ? 'Closing ' : 'Opening ') + m[2] + '.'];
+  if (/^close( all| everything)?$/.test(t)) return [{ do:'close' }, 'All closed.'];
+  if (/^(un)?mute$/.test(t)) return [{ do:'setting', name:'MUTE', on:t === 'mute' }, t === 'mute' ? 'Muted.' : 'Sound on.'];
+  if (/^stop( talking)?$/.test(t)) return [{ do:'setting', name:'STOP' }, 'Okay.'];
+  return null;
+}
+
 async function chatSend(){
   const text = chatInEl.value.trim();
   if (!text || chat.busy) return;
@@ -4735,19 +4745,36 @@ async function chatSend(){
   chatLog('u', text);
   chat.history.push({ role: 'user', content: text });
   chat.history = chat.history.slice(-12);
+  const quick = chatQuick(text);           // plain commands never wait for the model
+  if (quick){ chatRun([quick[0]]); chatLog('a', quick[1]); samSay(quick[1], quick[0].name !== 'STOP'); return; }
   chatBusy(true);
   try{
     if (!BRAIN_BASE) throw new Error('the chat only works on the local address (http://127.0.0.1:8000)');
     const r = await fetch(BRAIN_BASE + '/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ history: chat.history, scene: await (async () => { const s = chatScene(); try { const hr = await fetch(HEALTH_API + '/health/summary?history=24', { cache: 'no-store' }); if (hr.ok) s.health = await hr.json(); } catch (e) { s.health = null; } return s; })() }),
+      body: JSON.stringify({ history: chat.history, scene: await (async () => { const s = chatScene(); try { if (/health|sleep|slept|step|heart|weigh|workout|train|calor|fitness|recover/i.test(chat.history.filter(h => h.role === 'user').slice(-2).map(h => h.content).join(' '))) { const hr = await fetch(HEALTH_API + '/health/summary?history=24', { cache: 'no-store' }); if (hr.ok) s.health = await hr.json(); } } catch (e) { s.health = null; } return s; })() }),
     });
-    const j = await r.json();
+    if (!r.ok) throw new Error((await r.json()).error || 'brain ' + r.status);
+    let j = null, early = '', buf = '';
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    for (;;){
+      const { done, value } = await rd.read();
+      buf += done ? '\n' : dec.decode(value, { stream:true });
+      const lines = buf.split('\n'); buf = lines.pop();
+      for (const line of lines){
+        if (!line.trim()) continue;
+        const o = JSON.parse(line);
+        if (o.early){ early = o.early.trim(); samSay(early, true); }   // speak before the actions land
+        else j = o;
+      }
+      if (done) break;
+    }
+    if (!j) throw new Error('the brain stopped mid-reply');
     if (j.error) throw new Error(j.error);
     const say = String(j.say || '').trim();
     const actions = Array.isArray(j.actions) ? j.actions : [];
     chatRun(actions);
-    if (say){ chatLog('a', say); samSay(say, true); }        // he says it aloud and types it
+    if (say){ chatLog('a', say); if (say !== early) samSay(say, true); }        // he says it aloud and types it
     // v3.24: the brain edited index.html itself — reload so the glass he is looking at is the new page
     if (j.reload) setTimeout(() => location.reload(), 1800);
     chat.history.push({ role: 'assistant', content: JSON.stringify({ say, actions }) });
