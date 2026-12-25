@@ -1004,6 +1004,14 @@ const ROWS = [
   // v3.16: the voice — Kokoro TTS on this Mac (voice/tts_server.py, loopback only). MUTE is a
   // switch, VOLUME and SPEED step through fixed values on every press, STOP cuts him off.
   // v3.22: a row may carry a glyph — its pin then shows the symbol instead of its name
+  { sec:'Voice', name:'MIC OFF', label:'Camera off', glyph: () => (video.srcObject && video.srcObject.getVideoTracks().some(t => t.enabled)) ? '📷' : '🚫',
+    get: () => !!(video.srcObject && video.srcObject.getVideoTracks().some(t => t.enabled)), run(){
+      if (!video.srcObject) return;
+      const tracks = video.srcObject.getVideoTracks();
+      const on = !tracks.some(t => t.enabled);
+      tracks.forEach(t => { t.enabled = on; });
+      actionFlash(on ? 'CAMERA ON' : 'CAMERA OFF');
+    } },
   { sec:'Voice', name:'MUTE', label:'Mute voice', glyph: () => voice.muted ? '🔇' : '🔊',
     get: () => voice.muted, run(){
       voice.muted = !voice.muted;
