@@ -4,7 +4,7 @@ The claim board for agents working on SAM. Rules in `AGENTS.md`.
 
 `[ ]` open · `[>]` claimed (agent · date time · files) · `[x]` done (version)
 
-**Current version:** v4.7 · **Next version:** v4.8
+**Current version:** v5.0 · **Next version:** v5.1
 
 **Where it stands (2026-12-17):** the iPad prototype is `index.html` alone — camera as the
 mirror, hand tracking, the app library. Health arrives through `health/` (Apple Health →

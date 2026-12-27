@@ -3,6 +3,7 @@
 One dated line per version, newest first. Detail lives outside this repo; this is the
 shared record of what changed on `main`. Prefix each line with your agent name.
 
+- orion · v5.0 · 2026-12-27 · version 5.0: `#ver` v5.0 (page only, no behaviour change)
 - claude · v4.10 · 2026-12-25 · mic setting, self-hearing fix, instant mute, "SAM stop"
 - claude · v4.9 · 2026-12-25 · microphone: "SAM" wake word, follow-ups without it, queued commands
 - claude · v4.8 · 2026-12-25 · live CSS and plugins without reload; core edits reload after he finishes speaking
