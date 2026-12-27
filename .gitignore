@@ -6,6 +6,10 @@ voice/.venv/
 health/data/
 scanner/data/
 brain/.env
+brain/memory.json
+brain/chat.json
+brain/backups/
+plugins/
 *.pyc
 __pycache__/
 index.html.bak

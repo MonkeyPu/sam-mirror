@@ -716,7 +716,7 @@
       </div>
     </div>
   </div>
-  <div id="mark">SAM<span id="ver">v4.9</span></div>
+  <div id="mark">SAM<span id="ver">v4.10</span></div>
   <div id="trkdot"></div>
   <div id="pwr" title="Power off the display">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -949,6 +949,8 @@ const pinchPct = r => clamp01((r - PINCH_MIN) / (PINCH_MAX - PINCH_MIN));
 const RESET_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
   'stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/>' +
   '<path d="M20.5 4v5h-5"/></svg>';
+const ear = { rec: null, on: true, until: 0, queue: [], said: '', quiet: 0 };
+try { ear.on = localStorage.getItem('sam.mic') !== 'off'; } catch (_) {}
 const ROWS = [
   { sec:'Display', name:'SKELETON', label:'Skeleton', get: () => state.skeleton, run(){
       state.skeleton = !state.skeleton;
@@ -1004,14 +1006,6 @@ const ROWS = [
   // v3.16: the voice — Kokoro TTS on this Mac (voice/tts_server.py, loopback only). MUTE is a
   // switch, VOLUME and SPEED step through fixed values on every press, STOP cuts him off.
   // v3.22: a row may carry a glyph — its pin then shows the symbol instead of its name
-  { sec:'Voice', name:'MIC OFF', label:'Camera off', glyph: () => (video.srcObject && video.srcObject.getVideoTracks().some(t => t.enabled)) ? '📷' : '🚫',
-    get: () => !!(video.srcObject && video.srcObject.getVideoTracks().some(t => t.enabled)), run(){
-      if (!video.srcObject) return;
-      const tracks = video.srcObject.getVideoTracks();
-      const on = !tracks.some(t => t.enabled);
-      tracks.forEach(t => { t.enabled = on; });
-      actionFlash(on ? 'CAMERA ON' : 'CAMERA OFF');
-    } },
   { sec:'Voice', name:'MUTE', label:'Mute voice', glyph: () => voice.muted ? '🔇' : '🔊',
     get: () => voice.muted, run(){
       voice.muted = !voice.muted;
@@ -1031,6 +1025,8 @@ const ROWS = [
       voice.speed = VOICE_SPEEDS[voice.sp];
       actionFlash('SPEED ' + voice.speed.toFixed(2) + '×');
     } },
+  { sec:'Voice', name:'MIC', label:'Microphone', glyph: () => ear.on ? '🎙' : '🚫',
+    get: () => ear.on, run(){ earSet(!ear.on); actionFlash(ear.on ? 'MIC ON' : 'MIC OFF'); } },
   { sec:'Voice', name:'STOP', label:'Stop speaking', go:true, get: () => false, run(){
       voiceStop(); actionFlash('VOICE STOPPED');
     } },
@@ -4149,7 +4145,7 @@ function openScanner(){
    with the two-L flick says good morning (04:30–12:00), good afternoon (12:00–18:00) or good
    evening (18:00–04:30), and from v3.13 he is twice the size, clear of the top edge, and drags,
    throws and sizes like every other element. */
-const IDLE_OFF_MS  = 60 * 60 * 1000;   // 60 min with no hands in front of the glass
+const IDLE_OFF_MS  = 30 * 60 * 1000;   // 30 min with no hands in front of the glass
 const OFF_VOICE_MS = 25 * 60 * 1000;   // v3.18: he only speaks on a power-on after this long off
 const DAY_FROM     = 4 * 60 + 30;      // 04:30 — good morning
 const NOON         = 12 * 60;          // 12:00 — good afternoon
@@ -4834,26 +4830,42 @@ setTimeout(() => {
 /* v4.9: the microphone — "SAM, ..." wakes him, then follow-ups need no name for a while */
 const EAR_WINDOW = 12000;                    // ms of follow-up after the last command or reply
 const WAKE = /^(?:(?:hey|ok|okay|yo)[\s,]+)?(?:sam|sem|psalm)\b[\s,.!?:]*/i;
-const ear = { rec: null, on: true, until: 0, queue: [], said: '', quiet: 0 };
-try { ear.on = localStorage.getItem('sam.mic') !== 'off'; } catch (_) {}
 const earNorm = s => String(s).toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
 function earSet(on){
   ear.on = on;
   try { localStorage.setItem('sam.mic', on ? 'on' : 'off'); } catch (_) {}
   if (on) earStart(); else { ear.until = 0; ear.queue = []; if (ear.rec) ear.rec.abort(); }
 }
+// is this his own voice coming back through the microphone?
+function earEcho(text, overlapped){
+  if (overlapped) return true;
+  if (performance.now() - ear.quiet > 6000) return false;
+  const words = earNorm(text).split(/\s+/), said = new Set(ear.said.split(/\s+/));
+  return ear.said.includes(words.join(' ')) || (words.length > 2 && words.filter(w => said.has(w)).length / words.length >= .7);
+}
+// "mute" and "SAM stop" need no window and work while he talks. True when handled.
+function earUrgent(raw, echo){
+  const t = earNorm(raw);
+  if (/\bsam stop$/.test(t) || (!echo && t === 'stop' && performance.now() < ear.until)){ samStop(); return true; }
+  const m = t.match(echo ? /\b(mute)$/ : /^(?:sam )?(mute|unmute)$/);
+  if (m && !(echo && /\bmute\b/.test(ear.said))){ chatRun([{ do:'setting', name:'MUTE', on:m[1] === 'mute' }]); return true; }
+  return false;
+}
+function samStop(){                          // drop the reply, the queue and the voice at once
+  if (chat.ctl){ chat.ctl.abort(); if (BRAIN_BASE) fetch(BRAIN_BASE + '/cancel', { method:'POST' }).catch(() => {}); }
+  ear.queue = []; ear.until = 0;
+  voiceStop(); samSilence();
+}
 function earHear(raw){
   let text = raw.trim();
   const named = WAKE.test(text), now = performance.now();
-  // his own voice coming back through the mic is never a command
-  if (!named && (voice.playing || (now - ear.quiet < 4000 && ear.said.includes(earNorm(text))))) return;
   if (!named && now > ear.until) return;
   text = text.replace(WAKE, '').replace(/[.!?]+$/, '').trim();
   ear.until = now + EAR_WINDOW;
   if (!text){ samSay('Yes?', true); return; }
   if (/^(thanks|thank you|that'?s all|goodbye|never ?mind)$/i.test(text)){ ear.until = 0; samSay('Sure.', true); return; }
   if (/^stop listening$/i.test(text)){ earSet(false); samSay('Microphone off. Type mic on to bring me back.', true); return; }
-  if (/^stop( talking)?$/i.test(text)){ chatRun([{ do:'setting', name:'STOP' }]); return; }
+  if (/^stop( talking)?$/i.test(text)){ samStop(); return; }
   ear.queue.push(text);
 }
 function earStart(){
@@ -4861,9 +4873,19 @@ function earStart(){
   if (!SR){ chatLog('e', 'this browser has no speech recognition: use Chrome or Safari'); return; }
   if (ear.rec || !ear.on) return;
   const r = ear.rec = new SR();
-  r.lang = 'en-US'; r.continuous = true; r.interimResults = false;
-  r.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++)
-    if (e.results[i].isFinal) earHear(e.results[i][0].transcript); };
+  r.lang = 'en-US'; r.continuous = true; r.interimResults = true;
+  const seen = [];                           // per phrase: did it start while he was talking?
+  r.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++){
+      const res = e.results[i], text = res[0].transcript;
+      const v = seen[i] || (seen[i] = { over: voice.playing || performance.now() - ear.quiet < 900, done: false });
+      if (v.done) continue;
+      const echo = earEcho(text, v.over);
+      // "SAM stop" acts mid-phrase; everything else waits for the finished sentence
+      if ((res.isFinal || /\bsam stop$/.test(earNorm(text))) && earUrgent(text, echo)){ v.done = true; continue; }
+      if (res.isFinal && !echo) earHear(text);
+    }
+  };
   r.onerror = e => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
       ear.on = false; chatLog('e', 'microphone blocked: allow it for this page, then type mic on');
@@ -4889,6 +4911,7 @@ setTimeout(earStart, 800);
 
 async function chatSend(){
   const text = chatInEl.value.trim();
+  if (/^(sam[, ]+)?stop[.!]?$/i.test(text)){ chatInEl.value = ''; samStop(); return; }
   if (!text || chat.busy) return;
   chatInEl.value = '';
   chatLog('u', text);
@@ -4899,10 +4922,11 @@ async function chatSend(){
   const quick = chatQuick(text);           // plain commands never wait for the model
   if (quick){ chatRun([quick[0]]); chatLog('a', quick[1]); samSay(quick[1], quick[0].name !== 'STOP'); return; }
   chatBusy(true);
+  const ctl = chat.ctl = new AbortController();
   try{
     if (!BRAIN_BASE) throw new Error('the chat only works on the local address (http://127.0.0.1:8000)');
     const r = await fetch(BRAIN_BASE + '/chat', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
       body: JSON.stringify({ history: chat.history, scene: await (async () => { const s = chatScene(); try { if (/health|sleep|slept|step|heart|weigh|workout|train|calor|fitness|recover/i.test(chat.history.filter(h => h.role === 'user').slice(-2).map(h => h.content).join(' '))) { const hr = await fetch(HEALTH_API + '/health/summary?history=24', { cache: 'no-store' }); if (hr.ok) s.health = await hr.json(); } } catch (e) { s.health = null; } return s; })() }),
     });
     if (!r.ok) throw new Error((await r.json()).error || 'brain ' + r.status);
@@ -4933,10 +4957,11 @@ async function chatSend(){
     chat.history = chat.history.slice(-12);
   }catch(err){
     const msg = String(err && err.message || err);
-    chatLog('e', /Failed to fetch|NetworkError|load failed|ECONNREFUSED/i.test(msg)
+    if (!ctl.signal.aborted) chatLog('e', /Failed to fetch|NetworkError|load failed|ECONNREFUSED/i.test(msg)
       ? 'brain is not running — start serve.command on the Mac'
       : msg);
   }
+  chat.ctl = null;
   chatBusy(false);
   chatInEl.focus();
 }
